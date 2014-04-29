@@ -12,7 +12,7 @@
 #include <linux/init.h>
 #include <linux/irq.h>
 #include <linux/io.h>
-
+#include <asm/fiq.h>
 #include <mach/cp_intc.h>
 
 static void __iomem *cp_intc_base;
@@ -27,10 +27,21 @@ static inline void cp_intc_write(unsigned long value, unsigned offset)
 	__raw_writel(value, cp_intc_base + offset);
 }
 
+unsigned int cp_intc_get_gpir(void)
+{
+  return cp_intc_read(CP_INTC_PRIO_IDX);
+}
+
+unsigned int cp_intc_get_hpir(int val)
+{
+  return cp_intc_read(CP_INTC_HOST_PRIO_IDX(val));
+}
+
 void cp_intc_ack_irq(unsigned int irq)
 {
 	cp_intc_write(irq, CP_INTC_SYS_STAT_IDX_CLR);
 }
+
 
 /* Disable interrupt */
 static void cp_intc_mask_irq(unsigned int irq)
@@ -91,6 +102,11 @@ static int cp_intc_set_wake(unsigned int irq, unsigned int on)
 	return 0;
 }
 
+void default_fiq_handler(void)
+{
+  cp_intc_ack_irq(cp_intc_get_hpir(0));
+}
+
 static struct irq_chip cp_intc_irq_chip = {
 	.name		= "cp_intc",
 	.ack		= cp_intc_ack_irq,
@@ -109,7 +125,7 @@ void __init cp_intc_init(void __iomem *base, unsigned short num_irq,
 	cp_intc_base = base;
 
 	cp_intc_write(0, CP_INTC_GLOBAL_ENABLE);
-
+	set_fiq_c_handler(default_fiq_handler);
 	/* Disable all host interrupts */
 	cp_intc_write(0, CP_INTC_HOST_ENABLE(0));
 
@@ -127,6 +143,7 @@ void __init cp_intc_init(void __iomem *base, unsigned short num_irq,
 
 	/* Enable nIRQ (what about nFIQ?) */
 	cp_intc_write(1, CP_INTC_HOST_ENABLE_IDX_SET);
+	cp_intc_write(0, CP_INTC_HOST_ENABLE_IDX_SET);
 
 	/*
 	 * Priority is determined by host channel: lower channel number has

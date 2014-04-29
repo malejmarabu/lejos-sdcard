@@ -36,7 +36,11 @@
 		b 1002f
 #endif
 #if defined(CONFIG_CP_INTC)
+#if defined(OLD_WAY)
 1001:		ldr \irqnr, [\base, #0x80] /* get irq number */
+#else
+1001:		ldr \irqnr, [\base, #0x904] /* get irq number */
+#endif
 		and \irqnr, \irqnr, #0xff  /* irq is in bits 0-9 */
 		mov \tmp, \irqnr, lsr #3
 		and \tmp, \tmp, #0xfc

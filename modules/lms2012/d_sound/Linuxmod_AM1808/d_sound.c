@@ -65,6 +65,8 @@ static    void ModuleExit(void);
 #include  <linux/miscdevice.h>
 #include  <asm/uaccess.h>
 
+#include "d_sound.h"
+
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("The LEGO Group");
@@ -150,6 +152,8 @@ static UBYTE	BufferWriteIndex;
 #define   CMPB                          0xA
 #define   AQCTLA                        0xB
 #define   AQCTLB                        0xC
+#define   ETSEL                         0x19
+#define   ETPS                          0x1A
 
 // Action-Qualifier Output B Control Register AQCTLB:
 
@@ -241,6 +245,15 @@ static UBYTE	BufferWriteIndex;
                                           eHRPWM0[CMPB] = Level;  /* The amplitude for this */\
                                                                   /* very and/or following  */\
                                                                   /* samples/periods        */\
+                                        }
+
+#define   SETEvent(scale)                    {\
+                                          eHRPWM0[ETSEL] = 2;\
+                                          eHRPWM0[ETPS] = (scale);\
+                                          }
+
+#define   SETEnable(val)                {\
+                                          eHRPWM0[ETSEL] = (eHRPWM0[ETSEL] & 0x7) | ((val) << 3);\
                                         }
 
 #define   STOPPwm                       {\
@@ -554,6 +567,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                               TempLevel = SoundBuffers[BufferReadIndex][BufferReadPointer++];
                               lev = (int)(TempLevel & 0xff) - 128;
                               lev = lev*Level*8/100 + 128*8;
+                              printk("m %d v %d\n", TempLevel, lev);
                               if (lev <= 0) lev = 1;
                               TempLevel = lev;
                               if(TempLevel == 0) TempLevel++;
@@ -614,18 +628,24 @@ static void Device1TimerInit8KHz(void)
 static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count, loff_t *Data)
 {
 
-    char    CommandBuffer[SOUND_FILE_BUFFER_SIZE + 1];	// Space for command @ byte 0
+    char    CommandBuffer[1024 + 1];	// Space for command @ byte 0
     UWORD   Frequency;
     UWORD   newPeriod;
     UWORD   newPwmLevel;
+    UWORD   scale;
     int		BytesWritten = 0;
     int 	i = 0;
 
+    if (Count > sizeof(CommandBuffer)) return -1;
     copy_from_user(CommandBuffer, Buffer, Count);
 
     switch(CommandBuffer[0])
     {
       case SERVICE:
+           if (Count > 1)
+            BytesWritten = sound_fiq_write(Level, (s16 *)(CommandBuffer+1), (Count - 1)/2)*2;
+          //printk("Written %d\n", BytesWritten);
+/*
                       if(Count > 1)
       	  	  	  	  	{
     	  	  	  	    	  if(SoundChunkSize[BufferWriteIndex] == 0) // Is the requested RingBuffer[Index] ready for write?
@@ -638,7 +658,8 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
     	  	  	  	    	      BufferWriteIndex = 0;
     	  	  	  	    	    BytesWritten = Count - 1;
     	  	  	  	    	  }
-      	  	  	  	  	}
+      	  	  	  	  	}*/
+
           	  	  	  	break;
 
       case TONE:
@@ -724,28 +745,58 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
     	  	  	  	  SOUNDDisable;
                       SOUNDPwmModuleSetupPcm;
                       Level = CommandBuffer[1];
-                      Period = (UWORD)(SOUND_MASTER_CLOCK / 64000); // 64 KHz => 8 shots of each sample
+                      Frequency = (UWORD)(CommandBuffer[2] + (CommandBuffer[3] << 8));
+                      printk("In play\n");
+                      if (Frequency <= 16000)
+                        scale = 3;
+                      else if (Frequency <= 32000)
+                        scale = 2;
+                      else
+                        scale = 1;
+                      Period = (UWORD)(SOUND_MASTER_CLOCK / (Frequency*scale));
+                      printk("Set period\n");
       	  	  	  	  SETPwmPeriod(Period);                         // helps filtering
+      	  	  	  	  printk("Period is %d\n", Period);
+      	  	  	  	  printk("Level is %d\n", Level);
+                      printk("set event\n");
+                      SETEvent(scale);
+                      printk("After event\n");
+                      SETSoundLevel(0);
+                      printk("enable amp\n");
+        	  	  	  SOUNDEnable;
+        	  	  	  printk("call fiq\n");
+    	  	  	  	  sound_fiq_enable(eHRPWM0, Frequency, Period);
+    	  	  	  	  printk("Enable\n");
+    	  	  	  	  SETEnable(1);
+    	  	  	  	  printk("Enabled\n");
 
     	  	  	  	  BufferWriteIndex = 0;		// Reset to first ring Buffer
       	  	  	  	  BufferReadIndex = 0;		// -
       	  	  	  	  BufferReadPointer = 0;	// Ready for very first sample
+      	  	  	  	  /*
       	  	  	  	  for (i = 0; i < SOUND_BUFFER_COUNT; i++)
       	  	  	  		  SoundChunkSize[i] = 0;	// Reset all Buffer sizes
 
       	  	  	  	  Device1TimerInit8KHz();   // TimerMode = READY_FOR_SAMPLES;
-      	  	  	  	  if(Level != 0)
-      	  	  	  	    SOUNDEnable;
+
+      	  	  	  	  if(Level != 0)*/
       	  	  	  	  // Else we remove any "selfmade" noise
       	  	  	  	  // Better n/s+n ratio ;-)
       	  	          BytesWritten = 2; // CMD and Level
     	  	  	  	    break;
 
-      case BREAK:     Device1TimerCancel();
-                      SOUNDDisable;
-                      EHRPWMClkDisable;
-                      TimerMode = IDLE;
-                      (*pSound).Status  =  OK;
+      case BREAK:
+                      BytesWritten = sound_fiq_disable();
+                      if (BytesWritten > 0)
+                      {
+                        Device1TimerCancel();
+                        SOUNDDisable;
+                        SETEnable(0);
+                        EHRPWMClkDisable;
+                        TimerMode = IDLE;
+                        (*pSound).Status  =  OK;
+                      }
+                      printk("close ret %d\n", BytesWritten);
                       break;
 
       default:
@@ -911,6 +962,7 @@ module_param (HwId, charp, 0);
 
 static int ModuleInit(void)
 {
+    printk("Sound module loaded\n");
   //#define DEBUG
   #undef DEBUG
   #ifdef DEBUG

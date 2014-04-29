@@ -206,7 +206,7 @@ static irqreturn_t fiq_interrupt(int irq, void *dev_id)
   //static int fiq_count=0;
   //if ((fiq_count++ % 500) == 0)
   //  printk(KERN_ERR "fiq_interrupt count=%u\n",fiq_count);
-  
+printk("fiq timer\n");  
   if (fiq_func) {
     if (!fiq_func(fiq_data)) {
       fiq_register_callback(NULL, NULL);
@@ -215,7 +215,6 @@ static irqreturn_t fiq_interrupt(int irq, void *dev_id)
   }
   return IRQ_HANDLED;
 }
-
 
 static struct timer_s timers[] = {
 	[TID_CLOCKEVENT] = {
