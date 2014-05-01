@@ -26,6 +26,7 @@ cp ev3classes.jar "$rootfs"/$LJHOME/lib
 cp dbusjava.jar "$rootfs"/$LJHOME/lib
 cp mod/*.ko "$rootfs"/$LJHOME/mod
 cp version "$rootfs"/$LJHOME
+cp jna.jar "$rootfs"/$LJHOME/libjna/usr/share/java
 sync
 log "Configure network"
 sh -c "echo $ipaddress > '$rootfs'/$LJHOME/bin/netaddress"
