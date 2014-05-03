@@ -73,10 +73,12 @@ struct SOUND_control_t
   u32 WritePtr;
   u16 *eHRPWM0;
   u32 Ticks;
+  u32 Freq;
   u32 ZeroVolume;
 };
 
 struct SOUND_control_t SoundCtrl;
+bool fiq_acquired = false;
 
 
 //*****************************************************************************
@@ -197,27 +199,51 @@ void davinci_fiq_handler(void)
 #endif
 }
 
-int davinci_fiq_enable(void)
+static int io_fiq_op(void *ref, int release)
 {
-  /* Disable fiq and set interrupt handler  */
-  local_fiq_disable();
-  set_fiq_c_handler(davinci_fiq_handler);
+  if (!release)
+  {
+    set_fiq_c_handler(davinci_fiq_handler);
+    cp_intc_fiq_enable(true, IRQ_DA8XX_EHRPWM0);
+  }
+  else
+    cp_intc_fiq_enable(false, IRQ_DA8XX_EHRPWM0);
+  return 0;
+}
 
-  /* Enable fiq  */
-  //cp_intc_set_channel(1, IRQ_DA8XX_TINT34_1);
-  //cp_intc_set_channel(0, IRQ_DA8XX_EHRPWM0);
-  //cp_intc_fiq_enable(true, IRQ_DA8XX_TINT34_1);
-  cp_intc_fiq_enable(true, IRQ_DA8XX_EHRPWM0);
+static struct fiq_handler io_fiq = {
+        .name = "io_fiq",
+        .fiq_op = io_fiq_op,
+};
+
+int fiq_acquire(void)
+{
+  /* take control of the fiq interrupt  */
+  if (fiq_acquired)
+  {
+    printk("fiq already acquired\n");
+    return 0;
+  }
+  local_fiq_disable();
+  if (claim_fiq(&io_fiq) == 0)
+  {
+    io_fiq_op(&io_fiq, 0);
+    fiq_acquired = true;
+  }
   local_fiq_enable();
   return 0;
 }
 
-void davinci_fiq_disable(void)
+void fiq_release(void)
 {
-  /* Disable fiq  */
+//return;
+  if (!fiq_acquired) return;
+  /* release the fiq interrupt */
   local_fiq_disable();
-  //cp_intc_fiq_enable(false, IRQ_DA8XX_TINT34_1);
   cp_intc_fiq_enable(false, IRQ_DA8XX_EHRPWM0);
+  release_fiq(&io_fiq);
+  fiq_acquired = false;
+  local_fiq_enable();
 }
 
 
@@ -462,11 +488,11 @@ void iic_fiq_start_transfer(unsigned int time, bool fiq_nirq)
   
   // Decide to run FiQ functionality as FIQ or in ordinary IRQ
   if (fiq_nirq) {
-    davinci_fiq_enable();
+    fiq_acquire();
   } else {
     fiq_register_callback(&iic_fiq_handler, NULL);
-    cp_intc_set_channel(2, IRQ_DA8XX_TINT34_1);
-    cp_intc_fiq_enable(true, IRQ_DA8XX_TINT34_1);
+    /*cp_intc_set_channel(2, IRQ_DA8XX_TINT34_1);*/
+    //cp_intc_fiq_enable(true, IRQ_DA8XX_TINT34_1);
   }
 }
 
@@ -475,23 +501,24 @@ void genRamp(int dir)
   int rampInc = 1;
   int rampCnt;
   int zeroCnt = SoundCtrl.ZeroVolume;
-  int ramp = 0;
+  int ramp = 100;
   int i;
-
-  if (zeroCnt > SOUND_SAMPLES)
-    rampInc = zeroCnt/SOUND_SAMPLES + 1;
-  rampCnt = zeroCnt/rampInc;
+  // ramp should take .25 second to complete
+  rampCnt = SoundCtrl.Freq/4;
+  if (rampCnt > SOUND_SAMPLES-1)
+    rampCnt = SOUND_SAMPLES-1;
+  rampInc = (100*SoundCtrl.ZeroVolume)/rampCnt;
   if (dir < 0)
   {
     rampInc *= -1;
-    ramp = zeroCnt;
+    ramp = zeroCnt*100;
   }
   for(i = 0; i < rampCnt; i++)
   {
-    SoundCtrl.Samples[i] = ramp;
+    SoundCtrl.Samples[i] = (ramp < 50 ? 1 : (ramp + 50)/100);
     ramp += rampInc;
   }
-  printk("rampInc %d rampCnt %d\n", rampInc, rampCnt);
+  printk("rampInc %d rampCnt %d ramp %d\n", rampInc, rampCnt, ramp);
   SoundCtrl.WritePtr = rampCnt;
 }
 
@@ -518,28 +545,28 @@ printk("request irq id %x\n", eHRPWM);
   SoundCtrl.WritePtr = SoundCtrl.ReadPtr = 0;
   SoundCtrl.ZeroVolume = ticks/2;
   SoundCtrl.Ticks = ticks;
+  SoundCtrl.Freq = freq;
   local_fiq_enable();
   // ramp the voltage on the amp up to the zero point
   genRamp(1);
-  //fiq_set_time(1000000/freq);
-  davinci_fiq_enable();
+  fiq_acquire();
 }
 
 int sound_fiq_disable(void)
 {
   if (SoundCtrl.eHRPWM0 == NULL) return 1;
   if (SoundCtrl.WritePtr != SoundCtrl.ReadPtr) return 0;
-  if (SoundCtrl.ZeroVolume != 0)
+  if (SoundCtrl.ZeroVolume != 1)
   {
     local_fiq_disable();
     SoundCtrl.WritePtr = SoundCtrl.ReadPtr = 0;
     local_fiq_enable();
     genRamp(-1);
-    SoundCtrl.ZeroVolume = 0;
+    SoundCtrl.ZeroVolume = 1;
     return 0;
   }
 printk("free irq id %x\n", SoundCtrl.eHRPWM0);
-  davinci_fiq_disable();
+  fiq_release();
   free_irq(IRQ_DA8XX_EHRPWM0, SoundCtrl.eHRPWM0);
   SoundCtrl.eHRPWM0 = NULL;
   return 1;
