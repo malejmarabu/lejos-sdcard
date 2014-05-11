@@ -26,7 +26,6 @@ cp ev3classes.jar "$rootfs"/$LJHOME/lib
 cp dbusjava.jar "$rootfs"/$LJHOME/lib
 cp mod/*.ko "$rootfs"/$LJHOME/mod
 cp version "$rootfs"/$LJHOME
-cp jna.jar "$rootfs"/$LJHOME/libjna/usr/share/java
 sync
 log "Configure network"
 sh -c "echo $ipaddress > '$rootfs'/$LJHOME/bin/netaddress"
@@ -44,6 +43,7 @@ rm "$rootfs"/var/lib/bluetooth
 mkdir "$rootfs"/var/lib/bluetooth
 log "Install libjna"
 cp -r libjna "$rootfs"/$LJHOME
+cp jna.jar "$rootfs"/$LJHOME/libjna/usr/share/java
 log "Copy config files"
 cp $bootfs/wpa_supplicant.conf "$rootfs"/etc 2> /dev/null
 cp $bootfs/wpa_supplicant.lejos $rootfs/$LJHOME/bin/utils/wpa_supplicant.conf 2> /dev/null

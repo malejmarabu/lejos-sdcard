@@ -30,7 +30,7 @@ cp ../modules/net/bin/* $img/netmods
 mkdir $img/mod
 cp ../modules/lms2012/bin/* $img/mod
 cp external/wpa_supplicant $img/$LJHOME/bin
-#dpkg-deb -x external/libjna* $img/libjna
+dpkg-deb -x external/libjna* $img/libjna
 dpkg-deb -x external/libffi* $img/libjna
 dpkg-deb -x external/firmware-brcm80211* $img/firmware
 dpkg-deb -x external/firmware-libertas* $img/firmware
