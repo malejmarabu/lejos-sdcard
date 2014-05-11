@@ -361,6 +361,7 @@ void      InitGpio(void)
 
 typedef struct
 {
+  RESULT  Result;
   UWORD   Timer;
   UWORD   Time;
   UBYTE   Initialised;
@@ -387,6 +388,7 @@ IICPORT;
 
 IICPORT  IicPortDefault =
 {
+  STOP,                     // Result
   0,                        // Timer
   0,                        // Time
   0,                        // Initialised
@@ -464,6 +466,8 @@ static    IIC *pIic   =  &IicDefault;
 
 extern struct IIC_control_t IicCtrl;
 extern void iic_fiq_start_transfer(unsigned int time, bool fiq_nirq);
+extern void fiq_acquire(void);
+extern void fiq_release(void);
 
 #endif
 
@@ -718,6 +722,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
         IicPort[Port]               =  IicPortDefault;
 
         IicPort[Port].Timer         =  0;
+        // leJOS mode 255 - do not bother identifying the sensor
         if (Tmp == 255)
         {
           IicPort[Port].Mode        = 255;
@@ -998,6 +1003,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
         }
         if (++(IicPort[Port].Timer) >= (500 / IIC_TIMER_RESOLUTION))
         {
+          IicPort[Port].Result      =  STOP;
           (*pIic).Status[Port]     &= ~IIC_WRITE_REQUEST;
           (*pIic).Status[Port]     &= ~IIC_DATA_READY;
           IicPort[Port].State       =  IIC_WAITING;
@@ -1007,12 +1013,16 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 
       case IIC_WAITING :
       {
-        if ((*pIic).Status[Port] == IIC_WRITE_REQUEST)
+        // leJOS We do not want to rate limit i2c requests
+        //if (++(IicPort[Port].Timer) >= ((MIN_IIC_REPEAT_TIME * 10) / IIC_TIMER_RESOLUTION))
         {
-          if (IicPortBusy(Port) == 0)
+          if (IicPort[Port].Result == BUSY)
           {
-            IicPort[Port].Timer       =  0;
-            IicPort[Port].State       =  IIC_WRITING;
+            if (IicPortBusy(Port) == 0)
+            {
+              IicPort[Port].Timer       =  0;
+              IicPort[Port].State       =  IIC_WRITING;
+            }
           }
         }
       }
@@ -1021,6 +1031,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
       case IIC_WRITING :
       {
         IicPortSend(Port);
+        ++(IicPort[Port].Timer);
         IicPort[Port].State       =  IIC_READING;
       }
       break;
@@ -1029,6 +1040,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
       {
         if (IicPortReceive(Port,TmpBuffer) != BUSY)
         {
+
 #ifndef DISABLE_FAST_DATALOG_BUFFER
           if (IicPort[Port].InLength > 1)
           {
@@ -1092,28 +1104,39 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
             (*pIic).Raw[Port][1]  =  0;
           }
 #endif
+
           (*pIic).Status[Port]     |=  IIC_DATA_READY;
-          IicPort[Port].State       =  IIC_REPEAT;
-          if (IicPort[Port].Repeat != 0)
-          {
-            IicPort[Port].Repeat--;
-            if (IicPort[Port].Repeat == 0)
-            {
-              IicPort[Port].State       =  IIC_WAITING;
-            }
-          }
+          IicPort[Port].Result      =  OK;
+          IicPort[Port].State       =  IIC_WAITING;
+          //printk("Read complete timer %d\n", IicPort[Port].Timer);
         }
         if (++(IicPort[Port].Timer) >= (5000 / IIC_TIMER_RESOLUTION))
         {
-          (*pIic).Status[Port]     &= ~IIC_WRITE_REQUEST;
-          (*pIic).Status[Port]     &= ~IIC_DATA_READY;
+          IicPort[Port].Result      =  FAIL;
           IicPort[Port].State       =  IIC_WAITING;
         }
+        if (IicPort[Port].State == IIC_WAITING)
+        {
+          if (IicPort[Port].Repeat != 0)
+          {
+            IicPort[Port].Repeat--;
+            if (IicPort[Port].Repeat != 0)
+            {
+              IicPort[Port].State       =  IIC_REPEAT;
+            }
+          }
+          else
+          {
+            IicPort[Port].State       =  IIC_REPEAT;
+          }
+        }
+        //printk("state after read %d\n", IicPort[Port].State);
       }
       break;
 
       case IIC_REPEAT :
       {
+          //printk("Repeat status %d\n", (*pIic).Status[Port]);
         if ((*pIic).Status[Port] & IIC_WRITE_REQUEST)
         {
           (*pIic).Status[Port]      =  IIC_WRITE_REQUEST;
@@ -1188,6 +1211,7 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
       {
         if ((*pDevCon).Connection[Port] == CONN_NXT_IIC)
         {
+            //printk("SetConn mode %d\n", (*pDevCon).Mode[Port]);
           if (IicConfigured[Port] == 0)
           {
 #ifdef DEBUG_TRACE_MODE_CHANGE
@@ -1195,6 +1219,7 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
 #endif
             IicConfigured[Port]        =  1;
             IicPortType[Port]          =  (*pDevCon).Type[Port];
+            // leJOS make sure we set the mode
             IicPort[Port].Mode         = (*pDevCon).Mode[Port];
             IicPort[Port].State        =  IIC_INIT;
           }
@@ -1202,7 +1227,7 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
           {
             if (IicPort[Port].Initialised)
             {
-              if (IicPort[Port].Mode != (UBYTE)((*pDevCon).Mode[Port]))
+              if (IicPort[Port].Mode != (*pDevCon).Mode[Port])
               {
 #ifdef DEBUG_TRACE_MODE_CHANGE
 //                printk("d_iic  %d   Device1Ioctl: Changing to    %c\n",Port,(*pDevCon).Mode[Port] + '0');
@@ -1249,12 +1274,14 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
       pIicDat                     = (IICDAT*)Pointer;
 
       Port                        =  (*pIicDat).Port;
+      // leJOS ensure result has a valid return value
       (*pIicDat).Result           =  BUSY;
-
-      //printk("1\n");
-      if (!((*pIic).Status[Port] & IIC_WRITE_REQUEST))
+      //printk("st %d result %d\n", IicPort[Port].State, IicPort[Port].Result);
+      if (IicPort[Port].Result != BUSY)
       {
-        //printk("2\n");
+        if (IicPort[Port].Result == STOP)
+        { // Ready for transfer
+
         IicPort[Port].Repeat      =  (*pIicDat).Repeat;
         IicPort[Port].Time        =  (*pIicDat).Time;
         IicPort[Port].OutLength   =  (*pIicDat).WrLng;
@@ -1281,16 +1308,29 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
         memcpy((void*)&IicPort[Port].OutBuffer[0],(void*)&(*pIicDat).WrData[0],IicPort[Port].OutLength);
         memset((void*)&IicPort[Port].InBuffer[0],0,IIC_DATA_LENGTH);
 
-        (*pIic).Status[Port]  =  IIC_WRITE_REQUEST;
-      }
+          IicPort[Port].Result        =  BUSY;
+          //printk("Read %x len %d\n", IicPort[Port].OutBuffer[1], IicPort[Port].OutLength);
 
-      if (((*pIic).Status[Port] & IIC_DATA_READY))
-      {
-        //printk("3\n");
-        memcpy((void*)&(*pIicDat).RdData[0],(void*)&IicPort[Port].InBuffer[0],IicPort[Port].InLength);
+        }
+        else
+        { // Data ready
 
-        (*pIicDat).Result         =  OK;
-        (*pIic).Status[Port]      =  0;
+          if (IicPort[Port].Result == OK)
+          { // Data ok
+
+            memcpy((void*)&(*pIicDat).RdData[0],(void*)&IicPort[Port].InBuffer[0],IicPort[Port].InLength);
+
+            (*pIicDat).Result         =  OK;
+          }
+          else
+          { // Data error
+
+            (*pIicDat).Result         =  FAIL;
+          }
+
+          IicPort[Port].Result        =  STOP;
+
+        }
       }
     }
     break;
@@ -1459,6 +1499,7 @@ static int Device1Init(void)
           PINOutput(Port,IIC_PORT_BUFFER_CTRL);
         }
       }
+      fiq_acquire();
 #endif
 
       Device1Time  =  ktime_set(0,IIC_TIMER_RESOLUTION * 100000);
@@ -1475,22 +1516,7 @@ static int Device1Init(void)
       printk("  %s kmalloc failed !!\n",DEVICE1_NAME);
     }
   }
-  {
-    IICDAT d;
-    IIC ic;
-  printk("IIC_SET_CONN %x\n", IIC_SET_CONN);
-  printk("IIC_READ_TYPE_INFO %x\n", IIC_READ_TYPE_INFO);
-  printk("IIC_SETUP %x\n", IIC_SETUP);
-  printk("IIC_SET %x\n", IIC_SET);
-  printk("IICDAT size %d\n", sizeof(d));
-  printk("IICDAT port offset %d\n", ((char *)&(d.Port)) - ((char *) &d));
-  printk("IICDAT repeat offset %d\n", ((char *)&(d.Repeat)) - ((char *) &d));
-  printk("IICDAT RdLen offset %d\n", ((char *)&(d.RdLng)) - ((char *) &d));
 
-  printk("IIC size %d\n", sizeof(IIC));
-  printk("IIC status offset %d\n", ((char *)&(ic.Status)) - ((char *)&ic));
-  printk("IIC changed offset %d\n", ((char *)&(ic.Changed)) - ((char *)&ic));
-  }
   return (Result);
 }
 
@@ -1501,7 +1527,7 @@ static void Device1Exit(void)
   int     i;
 
   hrtimer_cancel(&Device1Timer);
-
+  fiq_release();
   pTmp      =  pIic;
   pIic      =  &IicDefault;
 
