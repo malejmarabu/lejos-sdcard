@@ -64,6 +64,7 @@ static    void ModuleExit(void);
 #include  <linux/module.h>
 #include  <linux/miscdevice.h>
 #include  <asm/uaccess.h>
+#include  <linux/delay.h>
 
 #include "d_sound.h"
 
@@ -154,6 +155,7 @@ static UBYTE	BufferWriteIndex;
 #define   AQCTLB                        0xC
 #define   ETSEL                         0x19
 #define   ETPS                          0x1A
+#define   ETCLR                         0x1C
 
 // Action-Qualifier Output B Control Register AQCTLB:
 
@@ -251,6 +253,10 @@ static UBYTE	BufferWriteIndex;
                                           eHRPWM0[ETSEL] = 2;\
                                           eHRPWM0[ETPS] = (scale);\
                                           }
+
+#define   CLEAREvent()                  {\
+                                          eHRPWM0[ETCLR] = 1;\
+                                        }
 
 #define   SETEnable(val)                {\
                                           eHRPWM0[ETSEL] = (eHRPWM0[ETSEL] & 0x7) | ((val) << 3);\
@@ -746,7 +752,7 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
                       SOUNDPwmModuleSetupPcm;
                       Level = CommandBuffer[1];
                       Frequency = (UWORD)(CommandBuffer[2] + (CommandBuffer[3] << 8));
-                      printk("In play\n");
+                      //printk("In play\n");
                       if (Frequency <= 16000)
                         scale = 3;
                       else if (Frequency <= 32000)
@@ -754,16 +760,25 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
                       else
                         scale = 1;
                       Period = (UWORD)(SOUND_MASTER_CLOCK / (Frequency*scale));
-                      printk("Set period\n");
+                      //printk("Set period\n");
       	  	  	  	  SETPwmPeriod(Period);                         // helps filtering
-      	  	  	  	  printk("Period is %d\n", Period);
-      	  	  	  	  printk("Level is %d\n", Level);
-                      printk("set event\n");
+      	  	  	  	  //printk("Period is %d\n", Period);
+      	  	  	  	  //printk("Level is %d\n", Level);
+      	  	  	  	  CLEAREvent();
+                      //printk("set event\n");
                       SETEvent(scale);
-                      printk("After event\n");
-                      SETSoundLevel(0);
-                      printk("enable amp\n");
+                      //printk("After event\n");
+                      SETSoundLevel(1);
+                      msleep(10);
+                      //printk("enable amp\n");
         	  	  	  SOUNDEnable;
+/*
+        	  	  	  for(i = 1; i < Period/2; i++)
+        	  	  	  {
+        	  	  	      SETSoundLevel(i);
+        	  	  	      udelay(62);
+        	  	  	  }*/
+
         	  	  	  printk("call fiq\n");
     	  	  	  	  sound_fiq_enable(eHRPWM0, Frequency, Period);
     	  	  	  	  printk("Enable\n");
@@ -789,14 +804,24 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
                       BytesWritten = sound_fiq_disable();
                       if (BytesWritten > 0)
                       {
+                          int j;
+                          /*
+                          for(j = Period/2; j > 0; j--)
+                          {
+                              SETSoundLevel(j);
+                              udelay(62);
+                          }*/
+                          //SETSoundLevel(0);
+                          //msleep(50);
                         Device1TimerCancel();
                         SOUNDDisable;
                         SETEnable(0);
+                        CLEAREvent();
                         EHRPWMClkDisable;
                         TimerMode = IDLE;
                         (*pSound).Status  =  OK;
                       }
-                      printk("close ret %d\n", BytesWritten);
+                      //printk("close ret %d\n", BytesWritten);
                       break;
 
       default:
@@ -891,7 +916,8 @@ static int Device1Init(void)
           /* Setup the Sound PWM peripherals */
 
           SOUNDPwmModuleSetupPcm;
-
+          fiq_acquire();
+          SOUNDEnable;
           /* Setup 125 uS timer interrupt*/
           Device1TimerSetTiming(0, 125000); // Default to 8 KHz. sample-rate
           hrtimer_init(&Device1Timer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
@@ -918,7 +944,8 @@ static void Device1Exit(void)
 {
   UWORD   *pTmp;
   int i = 0;
-
+  SOUNDDisable;
+  fiq_release();
   Device1TimerExit();
   misc_deregister(&Device1);
 

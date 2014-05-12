@@ -1016,6 +1016,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
         // leJOS We do not want to rate limit i2c requests
         //if (++(IicPort[Port].Timer) >= ((MIN_IIC_REPEAT_TIME * 10) / IIC_TIMER_RESOLUTION))
         {
+            /*
           if (IicPort[Port].Result == BUSY)
           {
             if (IicPortBusy(Port) == 0)
@@ -1023,7 +1024,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
               IicPort[Port].Timer       =  0;
               IicPort[Port].State       =  IIC_WRITING;
             }
-          }
+          }*/
         }
       }
       break;
@@ -1199,6 +1200,7 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
   IICSTR  *pIicStr;
   IICDAT  *pIicDat;
   DATA8   Port = 0;
+  RESULT res;
 
   switch (Request)
   {
@@ -1309,6 +1311,11 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
         memset((void*)&IicPort[Port].InBuffer[0],0,IIC_DATA_LENGTH);
 
           IicPort[Port].Result        =  BUSY;
+          IicPortSend(Port);
+          while ((res = IicPortReceive(Port,(void*)&(*pIicDat).RdData[0])) == BUSY)
+              msleep(1);
+          (*pIicDat).Result = res;
+          IicPort[Port].Result        =  STOP;
           //printk("Read %x len %d\n", IicPort[Port].OutBuffer[1], IicPort[Port].OutLength);
 
         }
