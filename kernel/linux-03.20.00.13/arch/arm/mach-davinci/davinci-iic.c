@@ -51,9 +51,8 @@ typedef struct
 #include <mach/irqs.h>
 #include <linux/err.h>
 
-int iic_fiq_handler(void *data);
-int sound_fiq_handler(void *data);
-void davinci_fiq_disable(void);
+static void iic_fiq_handler(void *data);
+static void sound_fiq_handler(void *data);
 
 void cp_intc_ack_irq(unsigned int irq);
 void cp_intc_fiq_enable(bool enable, unsigned int irq);
@@ -63,6 +62,7 @@ unsigned int cp_intc_get_hpir(int val);
 
 #define BUFFER_SIZE 256
 struct IIC_control_t IicCtrl;
+static bool iic_enabled = false;
 
 // Structure used for Fiq interrupt access to sound data and hardware
 #define SOUND_SAMPLES 8000
@@ -75,10 +75,11 @@ struct SOUND_control_t
   u32 Ticks;
   u32 Freq;
   u32 ZeroVolume;
+  bool enabled;
 };
 
 struct SOUND_control_t SoundCtrl;
-bool fiq_acquired = false;
+static int fiq_acquired = 0;
 
 
 //*****************************************************************************
@@ -125,15 +126,6 @@ INPIN     IicPortPin[][IIC_PORT_PINS] =
 #error Structs only defined for HARDWARE == FINAL
 #endif
 
-int t_index, first[512], last[512];
-
-// Uncomment these defines to time FiQ response time
-//#define TIMING_TOTAL 1
-//#define TIMING_CHANNEL 1
-//#define TIMING_OVERHEAD 1
-//#define TIMING_COLLECT_TIMES 1
-//#define TIMING_COLLECT_TIMES_VERBOSE 1
-
 #define   CMPB                          0xA
 #define   SETSoundLevel(Level)          {\
                                           SoundCtrl.eHRPWM0[CMPB] = Level;  /* The amplitude for this */\
@@ -149,105 +141,23 @@ int t_index, first[512], last[512];
 #define CHECKEvent() (SoundCtrl.eHRPWM0[ETFLG] & 0x1)
    
 
-
-u64 read_cycles_none(void);
-
-void davinci_fiq_handler(void)
+static void sound_disable(void)
 {
-  int keep_running = 0;
-#if defined(TIMING_TOTAL) || defined (TIMING_CHANNEL) 
-  PINOutput(2,IIC_PORT_DATA);
-#endif
-
-#ifdef TIMING_TOTAL
-  PINHigh(2,IIC_PORT_DATA);
-#endif
-
-#ifdef TIMING_COLLECT_TIMES
-  first[t_index] = read_cycles_none();
-#endif
-
-  /* disable further timer interrupts if nobody has any work                                                    
-   * or adjust rate according to who still has work
-   *
-   * CAUTION: it means forground code must disable FIQ around 
-   * its own non-atomic INTMSK changes... not common 
-   * thankfully and taken care of by the fiq-basis patch                                                        
-   */
-
-  //keep_running = iic_fiq_handler(NULL);
-  if ((SoundCtrl.eHRPWM0 != NULL) && CHECKEvent())
-  {
-    keep_running = sound_fiq_handler(NULL);
-    cp_intc_ack_irq(IRQ_DA8XX_EHRPWM0);
-  }
-
-  // Indicate to interrupt controller that fiq has been handled
-  cp_intc_ack_irq(IRQ_DA8XX_TINT34_1);
-#ifdef TIMING_OVERHEAD
-  PINLow(2,IIC_PORT_DATA);
-  PINHigh(2,IIC_PORT_DATA);
-  PINLow(2,IIC_PORT_DATA);
-  PINHigh(2,IIC_PORT_DATA);
-#endif
-#ifdef TIMING_TOTAL
-  PINLow(2,IIC_PORT_DATA);
-#endif
-
-#ifdef TIMING_COLLECT_TIMES
-  last[t_index++] = read_cycles_none();
-#endif
+  cp_intc_fiq_enable(false, IRQ_DA8XX_EHRPWM0);
+  SoundCtrl.enabled = false;
 }
 
-static int io_fiq_op(void *ref, int release)
+static void sound_enable(void)
 {
-  if (!release)
+  if (!SoundCtrl.enabled)
   {
-    set_fiq_c_handler(davinci_fiq_handler);
+    CLEAREvent();
     cp_intc_fiq_enable(true, IRQ_DA8XX_EHRPWM0);
   }
-  else
-    cp_intc_fiq_enable(false, IRQ_DA8XX_EHRPWM0);
-  return 0;
+  SoundCtrl.enabled = true;
 }
 
-static struct fiq_handler io_fiq = {
-        .name = "io_fiq",
-        .fiq_op = io_fiq_op,
-};
-
-int fiq_acquire(void)
-{
-  /* take control of the fiq interrupt  */
-  if (fiq_acquired)
-  {
-    printk("fiq already acquired\n");
-    return 0;
-  }
-  local_fiq_disable();
-  if (claim_fiq(&io_fiq) == 0)
-  {
-    io_fiq_op(&io_fiq, 0);
-    fiq_acquired = true;
-  }
-  local_fiq_enable();
-  return 0;
-}
-
-void fiq_release(void)
-{
-//return;
-  if (!fiq_acquired) return;
-  /* release the fiq interrupt */
-  local_fiq_disable();
-  cp_intc_fiq_enable(false, IRQ_DA8XX_EHRPWM0);
-  release_fiq(&io_fiq);
-  fiq_acquired = false;
-  local_fiq_enable();
-}
-
-
-int sound_fiq_handler(void *data)
+static void sound_fiq_handler(void *data)
 {
   if (SoundCtrl.ReadPtr != SoundCtrl.WritePtr)
   {
@@ -257,23 +167,35 @@ int sound_fiq_handler(void *data)
   else
   {
     SETSoundLevel(SoundCtrl.ZeroVolume);
+    // no need for more ints until we have more data
+    sound_disable();
   }
   CLEAREvent();
-  return 1;
 }
 
 
-int iic_fiq_handler(void *data)
+static void iic_disable(void)
+{
+  cp_intc_fiq_enable(false, IRQ_DA8XX_TINT34_1);
+  iic_enabled = false;
+}
+
+static void iic_enable(void)
+{
+  if (!iic_enabled)
+  {
+    cp_intc_fiq_enable(true, IRQ_DA8XX_TINT34_1);
+  }
+  iic_enabled = true;
+}
+
+static void iic_fiq_handler(void *data)
 {
   u8 Port;
   struct IIC_data_package *iic;
   u8 restart_timer = false;
 
   for (Port=0; Port < INPUTS; Port++) {
-#ifdef TIMING_CHANNEL
-    if (Port & 1) PINHigh(2,IIC_PORT_DATA)
-    else PINLow(2,IIC_PORT_DATA);
-#endif
     iic = &IicCtrl.data_package[Port];
     if (iic->transfer_state != TRANSFER_IDLE) {
       restart_timer = true;
@@ -402,19 +324,21 @@ int iic_fiq_handler(void *data)
 			       iic->transfer_state = TRANSFER_READ;
 	                     break;
 
-      case TRANSFER_STOP  :  if (iic->read_length) {
+      case TRANSFER_STOP  :  /*if (iic->read_length) {
                                PINLow(Port,IIC_PORT_DATA);
  			       PINOutput(Port,IIC_PORT_DATA);
 			     }
                              else
-                               PINInput(Port,IIC_PORT_DATA);
+                               PINInput(Port,IIC_PORT_DATA);*/
+                             PINLow(Port,IIC_PORT_DATA);
+ 			     PINOutput(Port,IIC_PORT_DATA);
 
                              if (iic->clock_state)
                                iic->transfer_state = TRANSFER_STOP2;
                              iic->clock_state = 1;
                              break;
 
-      case TRANSFER_STOP2 :  //PINHigh(Port,IIC_PORT_DATA);
+      case TRANSFER_STOP2 :  PINHigh(Port,IIC_PORT_DATA);
                              if (iic->nacked)
                                  iic->transfer_state = TRANSFER_STOP3;
                              else if (iic->read_length) {
@@ -436,14 +360,20 @@ int iic_fiq_handler(void *data)
       case TRANSFER_STOP3 :  PINInput(Port,IIC_PORT_DATA);
 	                     //PINHigh(Port,IIC_PORT_DATA);
 	                     //PINOutput(Port,IIC_PORT_DATA);
-			     iic->transfer_state = TRANSFER_IDLE;
+	                     iic->wait_cycles = 4;
+			     iic->transfer_state = TRANSFER_STOP4;
+                             break;
+
+      case TRANSFER_STOP4 :  if (iic->wait_cycles-- <= 0)
+			       iic->transfer_state = TRANSFER_IDLE;
+                             break;
       case TRANSFER_IDLE:
 
       default             :  break;
     }
   }
-
-  return (restart_timer);
+  if (!restart_timer)
+    iic_disable();
 }
 
 
@@ -452,51 +382,23 @@ int fiq_set_time(int time);
 
 void iic_fiq_start_transfer(unsigned int time, bool fiq_nirq)
 {
-#ifdef TIMING_COLLECT_TIMES
-  int i=0, fiq_cycles=0, fiq_cycles_total=0, cycles_total=0;
-
-  // Print statistics from last FIQ transfer
-#ifdef TIMING_COLLECT_TIMES_VERBOSE
-  if (first[0]) printk("UsedInFiqLast: ");
-#endif
-
-  while(first[i]) {
-    fiq_cycles = last[i] - first[i];
-#ifdef TIMING_COLLECT_TIMES_VERBOSE
-    printk("%d ", fiq_cycles);
-#endif
-    fiq_cycles_total += fiq_cycles;
-    i++;
-  }
-#ifdef TIMING_COLLECT_TIMES_VERBOSE
-  if (first[0]) printk("\n");
-#endif
-
-  if (first[0]) {
-    cycles_total = last[i-1] - first[0];
-    printk("UsedInFiqTotal = %d, CyclesTotal=%d, Percentage=%d\n",
-	   fiq_cycles_total, cycles_total, fiq_cycles_total*100/cycles_total);
-  }
-  // Prepare collecting data in next transfer 
-  t_index = 0;
-  memset(first,0, sizeof(first));
-  memset(last, 0, sizeof(last));
-#endif
-
   // Set FiQ period time
-  fiq_set_time(time);
-  
-  // Decide to run FiQ functionality as FIQ or in ordinary IRQ
-  if (fiq_nirq) {
-    fiq_acquire();
-  } else {
-    fiq_register_callback(&iic_fiq_handler, NULL);
-    /*cp_intc_set_channel(2, IRQ_DA8XX_TINT34_1);*/
-    //cp_intc_fiq_enable(true, IRQ_DA8XX_TINT34_1);
+  //fiq_set_time(time);
+  iic_enable();
+}
+
+static void flush(void)
+{
+  // wait for sound output to drain.
+  if (SoundCtrl.WritePtr != SoundCtrl.ReadPtr)
+  {
+    cp_intc_fiq_enable(true, IRQ_DA8XX_EHRPWM0);
+    while (SoundCtrl.WritePtr != SoundCtrl.ReadPtr)
+      msleep(1);
   }
 }
 
-void genRamp(int dir)
+static void genRamp(int dir)
 {
   int rampInc = 1;
   int rampCnt;
@@ -520,42 +422,29 @@ void genRamp(int dir)
   }
   printk("rampInc %d rampCnt %d ramp %d\n", rampInc, rampCnt, ramp);
   SoundCtrl.WritePtr = rampCnt;
+  sound_enable();
 }
 
-static irqreturn_t ehrpwm_event_irq_handler(int irq, void *data)
-{
-	CLEAREvent();
-printk("Wrong handler called gpir %x h1pr %x h2pr %x\n", cp_intc_get_gpir(), cp_intc_get_hpir(0), cp_intc_get_hpir(1));
-	return IRQ_HANDLED;
-}
 
 void sound_fiq_enable(u16 *eHRPWM, u32 freq, u32 ticks)
 {
-  int ret;
-  SoundCtrl.eHRPWM0 = eHRPWM;
-  ret = request_irq(IRQ_DA8XX_EHRPWM0, ehrpwm_event_irq_handler,
-				0, "ehrpwm_evt", eHRPWM);
-  if (ret)
-  {
-    printk("Error failed to get irq %d\n", ret);
-  }
-printk("request irq id %x\n", eHRPWM);
-
+printk("enable sound fiq\n");
   local_fiq_disable();
+  SoundCtrl.eHRPWM0 = eHRPWM;
   SoundCtrl.WritePtr = SoundCtrl.ReadPtr = 0;
   SoundCtrl.ZeroVolume = ticks/2;
   SoundCtrl.Ticks = ticks;
   SoundCtrl.Freq = freq;
+  SoundCtrl.enabled = false;
   local_fiq_enable();
   // ramp the voltage on the amp up to the zero point
   genRamp(1);
-  fiq_acquire();
 }
 
 int sound_fiq_disable(void)
 {
   if (SoundCtrl.eHRPWM0 == NULL) return 1;
-  if (SoundCtrl.WritePtr != SoundCtrl.ReadPtr) return 0;
+  flush();
   if (SoundCtrl.ZeroVolume != 1)
   {
     local_fiq_disable();
@@ -563,11 +452,10 @@ int sound_fiq_disable(void)
     local_fiq_enable();
     genRamp(-1);
     SoundCtrl.ZeroVolume = 1;
-    return 0;
+    flush();
   }
-printk("free irq id %x\n", SoundCtrl.eHRPWM0);
-  fiq_release();
-  free_irq(IRQ_DA8XX_EHRPWM0, SoundCtrl.eHRPWM0);
+  sound_disable();
+printk("disable sound fiq\n");
   SoundCtrl.eHRPWM0 = NULL;
   return 1;
 }
@@ -583,20 +471,106 @@ u32 sound_fiq_write(s32 vol, s16 *buffer, u32 cnt)
     u32 next = (wr+1) % SOUND_SAMPLES;
     int value;
     s16 uv;
-    if (next == rd) return written;
+    if (next == rd) break;
     uv = buffer[written++];
     value = ((s32)uv*vol)/100;
     value = ((value + 0x7fff)*ticks) >> 16;
     SoundCtrl.Samples[wr] = (u16) value;
     SoundCtrl.WritePtr = wr = next;
   }
+  // enable ints to make sure we play the buffer
+  sound_enable();
   return written;
 }
     
     
+void davinci_fiq_handler(void)
+{
+  int cause = cp_intc_get_gpir();
+
+  if (cause == IRQ_DA8XX_TINT34_1)
+  {
+    iic_fiq_handler(NULL);
+  }
+    
+  if ((SoundCtrl.eHRPWM0 != NULL) && CHECKEvent())
+  {
+    sound_fiq_handler(NULL);
+  }
+  // Indicate to interrupt controller that fiq has been handled
+  cp_intc_ack_irq(cause);
+}
+
+static irqreturn_t ehrpwm_event_irq_handler(int irq, void *data)
+{
+	CLEAREvent();
+printk("Wrong handler called gpir %x h1pr %x h2pr %x\n", cp_intc_get_gpir(), cp_intc_get_hpir(0), cp_intc_get_hpir(1));
+	return IRQ_HANDLED;
+}
+
+static int io_fiq_op(void *ref, int release)
+{
+  if (!release)
+  {
+    set_fiq_c_handler(davinci_fiq_handler);
+  }
+  sound_disable();
+  iic_disable();
+  return 0;
+}
+
+static struct fiq_handler io_fiq = {
+        .name = "io_fiq",
+        .fiq_op = io_fiq_op,
+};
+
+void fiq_acquire(void)
+{
+  int ret;
+  /* take control of the fiq interrupt  */
+  if (fiq_acquired++ > 0)
+  {
+    printk("fiq already acquired\n");
+    return;
+  }
+printk("get sound interrupt\n");
+  // make sure we have a real handler in place just in case!
+  ret = request_irq(IRQ_DA8XX_EHRPWM0, ehrpwm_event_irq_handler,
+				0, "ehrpwm_evt", &SoundCtrl);
+  if (ret)
+  {
+    printk("Error failed to get irq %d\n", ret);
+  }
+printk("request irq id %x\n", &SoundCtrl);
+
+  local_fiq_disable();
+  if (claim_fiq(&io_fiq) == 0)
+  {
+    io_fiq_op(&io_fiq, 0);
+    fiq_acquired = 1;
+  }
+  fiq_set_time(50);
+  local_fiq_enable();
+  return;
+}
+
+void fiq_release(void)
+{
+  if (--fiq_acquired > 0) return;
+  /* release the fiq interrupt */
+  local_fiq_disable();
+  cp_intc_fiq_enable(false, IRQ_DA8XX_EHRPWM0);
+  release_fiq(&io_fiq);
+  fiq_acquired = 0;
+  local_fiq_enable();
+  free_irq(IRQ_DA8XX_EHRPWM0, &SoundCtrl);
+}
+
 EXPORT_SYMBOL(iic_fiq_start_transfer);
 EXPORT_SYMBOL(IicPortPin);
 EXPORT_SYMBOL(IicCtrl);
 EXPORT_SYMBOL(sound_fiq_enable);
 EXPORT_SYMBOL(sound_fiq_disable);
 EXPORT_SYMBOL(sound_fiq_write);
+EXPORT_SYMBOL(fiq_acquire);
+EXPORT_SYMBOL(fiq_release);
