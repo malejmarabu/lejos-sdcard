@@ -1657,6 +1657,7 @@ enum      DCM_STATE
   DCM_PIN5_LOW,
   DCM_CONNECTED_WAITING_FOR_PIN5_HIGH,
   DCM_CONNECTED_WAITING_FOR_PORT_OPEN,
+  DCM_DISABLED,
   DCM_STATES
 };
 
@@ -1684,7 +1685,8 @@ char      DcmStateText[DCM_STATES][50] =
   "DCM_PIN5_LOW",
   "DCM_CONNECTED_WAITING_FOR_PIN5_HIGH",
   "DCM_CONNECTED_WAITING_FOR_PIN6_LOW",
-  "DCM_CONNECTED_WAITING_FOR_PORT_OPEN"
+  "DCM_CONNECTED_WAITING_FOR_PORT_OPEN",
+  "DCM_DISABLED"
 };
 
 
@@ -3022,6 +3024,10 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
           }
           break;
 
+          case DCM_DISABLED :
+              // Do nothing
+          break;
+
           default :
           {
             InputPort[Port].State  =  DCM_INIT;
@@ -3296,6 +3302,10 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
           }
           break;
 
+          case DCM_DISABLED :
+              // Do nothing
+          break;
+
           default :
           {
             OutputPort[Port].State        =  DCM_INIT;
@@ -3344,10 +3354,23 @@ static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,lo
         }
         break;
 
+        case 'a' :
+        { // automatic mode, start detection
+          InputPort[Port].Connected = 0;
+          InputPort[Port].State = DCM_INIT;
+        }
+        break;
+
+        case 'c' :
+        { // Force connection
+          InputPort[Port].State = DCM_DISABLED;
+          InputPort[Port].Connected = 1;
+        }
+        break;
+
         case 'f' :
         { // float
-
-          InputPortFloat(Port);
+         InputPortFloat(Port);
         }
         break;
 
