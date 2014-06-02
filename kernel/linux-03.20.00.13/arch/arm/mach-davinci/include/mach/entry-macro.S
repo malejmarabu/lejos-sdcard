@@ -36,7 +36,8 @@
 		b 1002f
 #endif
 #if defined(CONFIG_CP_INTC)
-#if defined(OLD_WAY)
+#define NEW_WAY
+#if defined(NEW_WAY)
 1001:		ldr \irqnr, [\base, #0x904] /* get irq number */
 #else
 1001:		ldr \irqnr, [\base, #0x80] /* get irq number */

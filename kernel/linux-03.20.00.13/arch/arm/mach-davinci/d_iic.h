@@ -22,6 +22,8 @@ enum TransferState {
   TRANSFER_STOP3,
   TRANSFER_STOP4,
   TRANSFER_RESTART,
+  TRANSFER_RESTART2,
+  TRANSFER_RESTART3,
   TRANSFER_WAIT,
   TRANSFER_TESTING
 };
@@ -41,6 +43,7 @@ struct IIC_data_package {
   __u8 nacked;
   __u8 port;
   __u8 wait_cycles;
+  __u8 active;
 };
 
 #define IIC_MAGIC 'i'                                // defines the magic number

@@ -325,45 +325,6 @@ void      InitGpio(void)
 
 
 
-#ifdef DEBUG_IIC_WRITE
-
-#define   IICBUFFERSIZE    250
-static    char IicBuffer[IICBUFFERSIZE];
-
-#define   LOGPOOLSIZE       100000
-ULONG     LogPointer = 0;
-ULONG     LogOutPointer  =  0;
-char      LogPool[LOGPOOLSIZE];
-
-void      IicWrite(char *pString)
-{
-  ULONG   Tmp;
-
-  while (*pString)
-  {
-    LogPool[LogPointer]  =  *pString;
-
-    Tmp  =  LogPointer;
-    Tmp++;
-    if (Tmp >= LOGPOOLSIZE)
-    {
-      Tmp  =  0;
-    }
-    if (Tmp != LogOutPointer)
-    {
-      LogPointer  =  Tmp;
-      pString++;
-
-    }
-    else
-    {
-      pString++;
-    }
-  }
-}
-#endif
-
-
 UBYTE     IicConfigured[INPUTS];
 
 // FIQ Interface **************************************************************
@@ -374,7 +335,7 @@ UBYTE     IicConfigured[INPUTS];
 #endif
 
 extern struct IIC_control_t IicCtrl;
-extern void iic_fiq_start_transfer(unsigned int time, bool fiq_nirq);
+extern void iic_fiq_start_transfer(unsigned int port, unsigned int time);
 extern void fiq_acquire(void);
 extern void fiq_release(void);
 
@@ -410,21 +371,7 @@ static void IicPortEnable(UBYTE Port)
 
 }
 
-
-static UBYTE IicPortBusy(UBYTE Port)
-{
-  UBYTE   Result = 0;
-
-  if (IicCtrl.transfers_active)
-  {
-    Result  =  1;
-  }
-
-  return (Result);
-}
-
-
-static RESULT IicPortSend(UBYTE Port, DATA8 *Buffer, UWORD OutLength, UWORD InLength)
+static RESULT IicPortSend(UBYTE Port, UBYTE speed, DATA8 *Buffer, UWORD OutLength, UWORD InLength)
 {
   RESULT  Result = OK;
 
@@ -438,21 +385,20 @@ static RESULT IicPortSend(UBYTE Port, DATA8 *Buffer, UWORD OutLength, UWORD InLe
   IicCtrl.data_package[Port].nacked           =  0;
   IicCtrl.data_package[Port].clock_state      =  1;
   IicCtrl.data_package[Port].transfer_state   =  TRANSFER_START;
-
-  iic_fiq_start_transfer(50,1);
+  iic_fiq_start_transfer(Port, (speed == 1 ? 4: 50));
 
 
   return (Result);
 }
 
 
-static RESULT IicPortReceive(UBYTE Port,UBYTE *pTmpBuffer, UWORD InLength)
+static RESULT IicPortReceive(UBYTE Port,UBYTE *Buffer, UWORD InLength)
 {
   RESULT  Result = BUSY;
 
   if (IicCtrl.data_package[Port].transfer_state == TRANSFER_IDLE)
   {
-    memcpy(pTmpBuffer, &IicCtrl.data_package[Port].data[0], InLength);
+    memcpy(Buffer, &IicCtrl.data_package[Port].data[0], InLength);
 
     if (!(IicCtrl.data_package[Port].nacked))
     {
@@ -461,7 +407,13 @@ static RESULT IicPortReceive(UBYTE Port,UBYTE *pTmpBuffer, UWORD InLength)
     else
     {
       Result  =  FAIL;
+      printk("i2c err p %d p2 %d\n", Port, IicCtrl.data_package[Port].port);
     }
+  }
+  else
+  {
+      Result = -IicCtrl.data_package[Port].transfer_state;
+      IicCtrl.data_package[Port].transfer_state = TRANSFER_IDLE;
   }
 
   return (Result);
@@ -474,12 +426,9 @@ static RESULT IicPortReceive(UBYTE Port,UBYTE *pTmpBuffer, UWORD InLength)
 static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Request, unsigned long Pointer)
 {
   DEVCON  *pDevCon;
-  IICDAT  *pIicDat;
+  DATA8   *cmd;
   DATA8   Port = 0;
   RESULT res;
-  int retryCnt;
-  UWORD InLength;
-  UWORD OutLength;
 
   switch (Request)
   {
@@ -512,50 +461,14 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
     }
     break;
 
-    case IIC_SET :
-    {
-    }
-    break;
-
     case IIC_SETUP :
     {
-
-      pIicDat                     = (IICDAT*)Pointer;
-
-      Port                        =  (*pIicDat).Port;
-      // leJOS ensure result has a valid return value
-      (*pIicDat).Result           =  BUSY;
-      OutLength   =  (*pIicDat).WrLng;
-      InLength    =  (*pIicDat).RdLng;
-      if (OutLength > IIC_DATA_LENGTH)
-      {
-        OutLength =   IIC_DATA_LENGTH;
-      }
-      if (InLength > IIC_DATA_LENGTH)
-      {
-        InLength  =   IIC_DATA_LENGTH;
-      }
-      IicPortSend(Port, &(*pIicDat).WrData[0], OutLength, InLength);
-      retryCnt = 0;
-      while ((res = IicPortReceive(Port,(void*)&(*pIicDat).RdData[0], InLength)) == BUSY)
-      {
-        msleep(1);
-        if (retryCnt++ > 1000)
-        {
-          res = -IicCtrl.data_package[Port].transfer_state;
-          IicCtrl.data_package[Port].transfer_state = TRANSFER_IDLE;
-          break;
-        }
-      }
-      (*pIicDat).Result = res;
+      cmd = (DATA8 *)Pointer;
+      IicPortSend(cmd[0], cmd[1], cmd+4, (int)cmd[3]+1, (int)cmd[2]);
+      res = IicPortReceive((int)cmd[0],(void *)(cmd+5), (int)cmd[2]);
+      cmd[1] = (DATA8)res;
     }
     break;
-
-    case IIC_READ_TYPE_INFO :
-    {
-    }
-    break;
-
   }
 
   return (0);
@@ -578,10 +491,6 @@ static ssize_t Device1Read(struct file *File,char *Buffer,size_t Count,loff_t *O
 
   return (Lng);
 }
-
-
-#define     SHM_LENGTH    (sizeof(IicDefault))
-#define     NPAGES        ((SHM_LENGTH + PAGE_SIZE - 1) / PAGE_SIZE)
 
 
 static    const struct file_operations Device1Entries =

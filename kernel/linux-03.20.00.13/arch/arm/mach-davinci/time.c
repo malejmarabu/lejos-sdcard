@@ -194,7 +194,6 @@ EXPORT_SYMBOL(fiq_register_callback);
 
 int fiq_set_time(int time)
 {
-  //printk("fiq_set_time(time=%d)\n", time);
   timers[TID_FIQSOURCE].period = time*24; // Clock freq is 24MHz
   return timer32_config(&timers[TID_FIQSOURCE]);
 }
@@ -206,7 +205,6 @@ static irqreturn_t fiq_interrupt(int irq, void *dev_id)
   //static int fiq_count=0;
   //if ((fiq_count++ % 500) == 0)
   //  printk(KERN_ERR "fiq_interrupt count=%u\n",fiq_count);
-printk("fiq timer\n");  
   if (fiq_func) {
     if (!fiq_func(fiq_data)) {
       fiq_register_callback(NULL, NULL);

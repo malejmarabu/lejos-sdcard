@@ -51,15 +51,12 @@ typedef struct
 #include <mach/irqs.h>
 #include <linux/err.h>
 
-static void iic_fiq_handler(void *data);
-static void sound_fiq_handler(void *data);
-
 void cp_intc_ack_irq(unsigned int irq);
 void cp_intc_fiq_enable(bool enable, unsigned int irq);
 void cp_intc_set_channel(unsigned int channel, unsigned int irq);
 unsigned int cp_intc_get_gpir(void);
 unsigned int cp_intc_get_hpir(int val);
-
+u64 read_cycles_none(void);
 #define BUFFER_SIZE 256
 struct IIC_control_t IicCtrl;
 static bool iic_enabled = false;
@@ -80,7 +77,12 @@ struct SOUND_control_t
 
 struct SOUND_control_t SoundCtrl;
 static int fiq_acquired = 0;
-
+static struct IIC_data_package *IicList1[INPUTS+1];
+static struct IIC_data_package *IicList2[INPUTS+1];
+static struct IIC_data_package *IicNone[1];
+static struct IIC_data_package ** volatile ActiveIic = IicList1;
+static struct IIC_data_package **CurrentIic = IicList1;
+static DEFINE_SPINLOCK(IicLock);
 
 //*****************************************************************************
 #if       (HARDWARE == FINAL)
@@ -140,7 +142,6 @@ INPIN     IicPortPin[][IIC_PORT_PINS] =
 #define ETFLG 0x1B
 #define CHECKEvent() (SoundCtrl.eHRPWM0[ETFLG] & 0x1)
    
-
 static void sound_disable(void)
 {
   cp_intc_fiq_enable(false, IRQ_DA8XX_EHRPWM0);
@@ -182,40 +183,56 @@ static void iic_disable(void)
 
 static void iic_enable(void)
 {
+  cp_intc_fiq_enable(true, IRQ_DA8XX_TINT34_1);
   if (!iic_enabled)
   {
-    cp_intc_fiq_enable(true, IRQ_DA8XX_TINT34_1);
+    iic_enabled = true;
   }
-  iic_enabled = true;
 }
 
-static void iic_fiq_handler(void *data)
+static void iic_build_active(void)
 {
-  u8 Port;
-  struct IIC_data_package *iic;
-  u8 restart_timer = false;
+  struct IIC_data_package **iic;
+  struct IIC_data_package **iicPtr;
+  int Port;
+  spin_lock(&IicLock);
+  // build new active list
+  if (CurrentIic == IicList1)
+    iic = IicList2;
+  else
+    iic = IicList1;
+  iicPtr = iic;
+  for (Port=0; Port < INPUTS; Port++)
+    if (IicCtrl.data_package[Port].active)
+      *iicPtr++ = &IicCtrl.data_package[Port];
+  *iicPtr = NULL;
+  // make it current list
+  CurrentIic = iic;
+  if (ActiveIic != IicNone)
+    ActiveIic = iic;
+  if (iic == iicPtr)
+    iic_disable();
+  else
+    iic_enable();
+  spin_unlock(&IicLock);
+}
 
-  for (Port=0; Port < INPUTS; Port++) {
-    iic = &IicCtrl.data_package[Port];
-    if (iic->transfer_state != TRANSFER_IDLE) {
-      restart_timer = true;
-      
-      // Check set high in TRANSFER_STOP2 state
-      if (iic->clock_state)
-	PINHigh(Port,IIC_PORT_CLOCK)
-      else
-	PINLow(Port,IIC_PORT_CLOCK);
-    }
-
+static u8 iic_fiq_handler(struct IIC_data_package *iic)
+{
+    if (iic->clock_state)
+      PINHigh(iic->port,IIC_PORT_CLOCK)
+    else
+      PINLow(iic->port,IIC_PORT_CLOCK);
     switch (iic->transfer_state) {
       case TRANSFER_START  : // Make sure to SYNC into Timer settings 
 	                     // to ensure first bit time having full length 
                              iic->transfer_state = TRANSFER_START2;
+                             iic->read_start_send = (iic->write_length && iic->read_length);
 	                     break;
 
       case TRANSFER_START2 : // Generate start condition
-                             PINLow(Port,IIC_PORT_DATA);
-			     PINOutput(Port,IIC_PORT_DATA);
+                             PINLow(iic->port,IIC_PORT_DATA);
+			     PINOutput(iic->port,IIC_PORT_DATA);
                              iic->clock_state = 0;
                              iic->nacked = false;
                              iic->transfer_state = TRANSFER_ADDR;
@@ -223,29 +240,25 @@ static void iic_fiq_handler(void *data)
 			     
       case TRANSFER_ADDR  :  iic->data_byte = (iic->addr << 1);
                              // Check if write_lenght = 0? In given case we are to do a read
-                             if (iic->write_length)
-                               iic->read_start_send = false;
-                             else
+                             if (!iic->write_length)
                                iic->data_byte |= 1;
 
-                             iic->byte = 0;       // Byte is offset one as it's increased by writing address
+                             iic->byte = -1;       // Byte is offset one as it's increased by writing address
                              iic->write_length++; // Need to transfer Address as well
 
-      case TRANSFER_DATA :   if (iic->transfer_state == TRANSFER_DATA)
-                               iic->data_byte = iic->data[iic->byte-1];
+      case TRANSFER_DATA :   
                              iic->transfer_state = TRANSFER_WBIT;
                              iic->bit  = 0x80;
-			     PINOutput(Port,IIC_PORT_DATA);
+			     PINOutput(iic->port,IIC_PORT_DATA);
 
       case TRANSFER_WBIT:  if (!iic->clock_state) {
                                if (iic->data_byte & iic->bit)
-                                 PINHigh(Port,IIC_PORT_DATA)
+                                 PINHigh(iic->port,IIC_PORT_DATA)
                                else
-                                 PINLow(Port,IIC_PORT_DATA);
+                                 PINLow(iic->port,IIC_PORT_DATA);
                                iic->bit >>= 1;
                              }
-
-                             if ((!iic->bit) && (iic->clock_state))
+                             else if (!iic->bit)
                              {
                                iic->byte++;
                                iic->write_length--;
@@ -254,18 +267,19 @@ static void iic_fiq_handler(void *data)
                              iic->clock_state ^= 1;
                              break;
 
-      case TRANSFER_READ  :  PINInput(Port,IIC_PORT_DATA);
+      case TRANSFER_READ  :  
+                             PINInput(iic->port,IIC_PORT_DATA);
                              iic->transfer_state = TRANSFER_RBIT;
                              iic->bit  = 0x80;
                              iic->data_byte = 0;
 
       case TRANSFER_RBIT :   if (iic->clock_state) {
-                               iic->data_byte |= PINRead(Port, IIC_PORT_DATA)? iic->bit:0;
+                               iic->data_byte |= PINRead(iic->port, IIC_PORT_DATA)? iic->bit:0;
                                iic->bit >>= 1;
 
                                if (!iic->bit)
                                {
-                                 iic->data[iic->byte-1] = iic->data_byte;
+                                 iic->data[iic->byte] = iic->data_byte;
                                  iic->byte++;
                                  iic->read_length--;
                                  iic->transfer_state = TRANSFER_WACK;
@@ -275,15 +289,17 @@ static void iic_fiq_handler(void *data)
                              break;
 
       case TRANSFER_RACK  :  if (!iic->clock_state)
-                               PINInput(Port,IIC_PORT_DATA)
+                               PINInput(iic->port,IIC_PORT_DATA)
                              else {
-
-                               if (PINRead(Port, IIC_PORT_DATA) == 0) {
+                               if (PINRead(iic->port, IIC_PORT_DATA) == 0) {
                                  if (iic->write_length) {
+                                   iic->data_byte = iic->data[iic->byte];
 				   iic->wait_cycles = 4;
                                    iic->transfer_state = TRANSFER_WAIT;
 				 }
-                                 else if (iic->read_start_send) {
+                                 else if (iic->read_start_send)
+                                   iic->transfer_state = TRANSFER_RESTART;
+                                 else if (iic->read_length) {
 				   iic->wait_cycles = 4;
                                    iic->transfer_state = TRANSFER_WAIT;
 				 }
@@ -302,10 +318,10 @@ static void iic_fiq_handler(void *data)
 
       case TRANSFER_WACK  :  if (!iic->clock_state) {
                                if (iic->read_length)
-                                 PINLow(Port,IIC_PORT_DATA)  // ACK
+                                 PINLow(iic->port,IIC_PORT_DATA)  // ACK
                                else
-                                 PINHigh(Port,IIC_PORT_DATA);  // NACK the last one
-			       PINOutput(Port,IIC_PORT_DATA);
+                                 PINHigh(iic->port,IIC_PORT_DATA);  // NACK the last one
+			       PINOutput(iic->port,IIC_PORT_DATA);
                              } else {
                                if (iic->read_length) {
 				 iic->wait_cycles = 2;
@@ -324,67 +340,87 @@ static void iic_fiq_handler(void *data)
 			       iic->transfer_state = TRANSFER_READ;
 	                     break;
 
-      case TRANSFER_STOP  :  /*if (iic->read_length) {
-                               PINLow(Port,IIC_PORT_DATA);
- 			       PINOutput(Port,IIC_PORT_DATA);
-			     }
-                             else
-                               PINInput(Port,IIC_PORT_DATA);*/
-                             PINLow(Port,IIC_PORT_DATA);
- 			     PINOutput(Port,IIC_PORT_DATA);
+      case TRANSFER_STOP  :  
+                             PINLow(iic->port,IIC_PORT_DATA);
+ 			     PINOutput(iic->port,IIC_PORT_DATA);
 
                              if (iic->clock_state)
                                iic->transfer_state = TRANSFER_STOP2;
                              iic->clock_state = 1;
                              break;
 
-      case TRANSFER_STOP2 :  PINHigh(Port,IIC_PORT_DATA);
-                             if (iic->nacked)
-                                 iic->transfer_state = TRANSFER_STOP3;
-                             else if (iic->read_length) {
-                               PINHigh(Port,IIC_PORT_DATA);
-  			       PINOutput(Port,IIC_PORT_DATA);
-                               iic->clock_state ^= 1;
-                               if  (iic->clock_state) {
-                                 iic->transfer_state = TRANSFER_RESTART;
-                                 iic->read_start_send = true;
-                               }
-                             }
-                             else
-                               iic->transfer_state = TRANSFER_STOP3;
-                             break;
-
-      case TRANSFER_RESTART: iic->transfer_state = TRANSFER_START2;
-                             break;
-
-      case TRANSFER_STOP3 :  PINInput(Port,IIC_PORT_DATA);
-	                     //PINHigh(Port,IIC_PORT_DATA);
-	                     //PINOutput(Port,IIC_PORT_DATA);
-	                     iic->wait_cycles = 4;
-			     iic->transfer_state = TRANSFER_STOP4;
+      case TRANSFER_STOP2 :  PINHigh(iic->port,IIC_PORT_DATA);
+                             iic->transfer_state = TRANSFER_STOP3;
                              break;
 
       case TRANSFER_STOP4 :  if (iic->wait_cycles-- <= 0)
 			       iic->transfer_state = TRANSFER_IDLE;
                              break;
-      case TRANSFER_IDLE:
 
+      case TRANSFER_RESTART  :  
+                             PINLow(iic->port,IIC_PORT_DATA);
+ 			     PINOutput(iic->port,IIC_PORT_DATA);
+                             iic->read_start_send = 0;
+                             if (iic->clock_state)
+                               iic->transfer_state = TRANSFER_RESTART2;
+                             iic->clock_state = 1;
+                             break;
+
+      case TRANSFER_RESTART2 :  PINHigh(iic->port,IIC_PORT_DATA);
+  			     PINOutput(iic->port,IIC_PORT_DATA);
+                             iic->clock_state ^= 1;
+                             if  (iic->clock_state)
+                                 iic->transfer_state = TRANSFER_RESTART3;
+                             break;
+
+      case TRANSFER_RESTART3: iic->transfer_state = TRANSFER_START2;
+                             break;
+
+      case TRANSFER_STOP3 :
+                             PINInput(iic->port,IIC_PORT_DATA);
+	                     //PINHigh(iic->port,IIC_PORT_DATA);
+	                     //PINOutput(iic->port,IIC_PORT_DATA);
+	                     iic->wait_cycles = 4;
+			     iic->transfer_state = TRANSFER_STOP4;
+                             break;
+
+      case TRANSFER_IDLE:
+                             iic->active = false;
+                             return false;
       default             :  break;
     }
-  }
-  if (!restart_timer)
-    iic_disable();
+  return true;
 }
 
 
 int fiq_register_callback(int (*func)(void *arg), void *data);
 int fiq_set_time(int time);
 
-void iic_fiq_start_transfer(unsigned int time, bool fiq_nirq)
+void iic_fiq_start_transfer(unsigned int port, unsigned int time)
 {
-  // Set FiQ period time
-  //fiq_set_time(time);
-  iic_enable();
+  struct IIC_data_package *iic = &IicCtrl.data_package[port];
+  if (time < 50)
+  {
+      int busy;
+      do
+      {
+        spin_lock(&IicLock);
+        ActiveIic = IicNone;
+        busy = iic_fiq_handler(iic);
+        ActiveIic = CurrentIic;
+        spin_unlock(&IicLock);
+        udelay(time);
+      } while(busy);
+      iic_build_active();
+  }
+  else
+  {
+    iic->active = true;
+    iic_build_active();
+    while (iic->active)
+      usleep_range(1000, 2000);
+    iic_build_active();
+  }
 }
 
 static void flush(void)
@@ -428,7 +464,6 @@ static void genRamp(int dir)
 
 void sound_fiq_enable(u16 *eHRPWM, u32 freq, u32 ticks)
 {
-printk("enable sound fiq\n");
   local_fiq_disable();
   SoundCtrl.eHRPWM0 = eHRPWM;
   SoundCtrl.WritePtr = SoundCtrl.ReadPtr = 0;
@@ -455,7 +490,6 @@ int sound_fiq_disable(void)
     flush();
   }
   sound_disable();
-printk("disable sound fiq\n");
   SoundCtrl.eHRPWM0 = NULL;
   return 1;
 }
@@ -486,11 +520,13 @@ u32 sound_fiq_write(s32 vol, s16 *buffer, u32 cnt)
     
 void davinci_fiq_handler(void)
 {
+  static struct IIC_data_package **iic;
   int cause = cp_intc_get_gpir();
 
   if (cause == IRQ_DA8XX_TINT34_1)
   {
-    iic_fiq_handler(NULL);
+    for (iic=ActiveIic; *iic; iic++)
+      iic_fiq_handler(*iic);
   }
     
   if ((SoundCtrl.eHRPWM0 != NULL) && CHECKEvent())
@@ -528,6 +564,7 @@ void fiq_acquire(void)
 {
   int ret;
   /* take control of the fiq interrupt  */
+printk("load acquired cnt %d\n", fiq_acquired);
   if (fiq_acquired++ > 0)
   {
     printk("fiq already acquired\n");
@@ -556,6 +593,7 @@ printk("request irq id %x\n", &SoundCtrl);
 
 void fiq_release(void)
 {
+printk("unload acquired cnt %d\n", fiq_acquired);
   if (--fiq_acquired > 0) return;
   /* release the fiq interrupt */
   local_fiq_disable();
