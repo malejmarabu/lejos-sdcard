@@ -758,14 +758,18 @@ static int Device1Init(void)
       /* Setup the Sound PWM peripherals */
       SOUNDPwmModuleSetupPcm;
       fiq_acquire();
+      Period = (UWORD)(SOUND_MASTER_CLOCK / (8000*3));
+      SETPwmPeriod(Period);
+      CLEAREvent();
+      SETSoundLevel(1);
+      msleep(10);
       SOUNDEnable;
       /* Setup 125 uS timer interrupt*/
       hrtimer_init(&Device1Timer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
       // Timer Callback function - do the sequential job
       Device1Timer.function  =  Device1TimerInterrupt1;
       Device1TimerCancel();
-
-      SOUNDDisable; // Disable the Sound Power Amp
+      //SOUNDDisable; // Disable the Sound Power Amp
 
       //#define DEBUG
       #undef DEBUG
