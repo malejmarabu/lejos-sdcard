@@ -1077,6 +1077,18 @@ UARTCTL;
 #define   UART_NACK_MODE_INFO     _IOWR('u',2,UARTCTL)
 #define   UART_CLEAR_CHANGED      _IOWR('u',3,UARTCTL)
 
+/* leJOS additions for RAW UART access */
+typedef struct
+{
+  DATA32 Port;
+  DATA32 BitRate;
+}
+UARTCONFIG;
+#define   UART_SET_CONFIG      _IOWR('u',4,UARTCONFIG)
+#define   UART_RAW_READ        _IOWR('u',5,void *)
+#define   UART_RAW_WRITE       _IOWR('u',6,void *)
+#define   UART_MODE_RAW        ((DATA8) -1)
+
 
 /*! \page IicModuleMemory
  *

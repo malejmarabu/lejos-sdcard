@@ -1329,6 +1329,7 @@ int  lego_pru_read_bytes(int port, unsigned char *pdata, int size)
   //
   // Secondly it's not always the case that we receive a Break indication when a 
   // sensor is inserted. Actually in like 9 out of 10 times we don't
+/*
   while (soft_uart->search_for_first_byte[port] && space)  {
     if (buf->buf[buf->tail] == 0x40) {
       soft_uart->search_for_first_byte[port] = 0;
@@ -1337,7 +1338,7 @@ int  lego_pru_read_bytes(int port, unsigned char *pdata, int size)
       space--;
     }
   }
-
+*/ 
   if (size > space) size = space;
 
   for(index = 0; index < size; index++)
