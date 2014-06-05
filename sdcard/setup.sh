@@ -67,5 +67,5 @@ cp scripts/lejoslogo.ev3i zipimage/lejos/images
 
 rm lejosimage.zip 2> /dev/null
 cd zipimage
-zip -r ../lejosimage.zip *
+zip -r ../lejosimage.zip u* l* v*
 cd ..
