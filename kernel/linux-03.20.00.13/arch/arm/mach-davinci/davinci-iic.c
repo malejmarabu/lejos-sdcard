@@ -456,7 +456,7 @@ static void genRamp(int dir)
     SoundCtrl.Samples[i] = (ramp < 50 ? 1 : (ramp + 50)/100);
     ramp += rampInc;
   }
-  printk("rampInc %d rampCnt %d ramp %d\n", rampInc, rampCnt, ramp);
+  //printk("rampInc %d rampCnt %d ramp %d\n", rampInc, rampCnt, ramp);
   SoundCtrl.WritePtr = rampCnt;
   sound_enable();
 }
@@ -500,6 +500,7 @@ u32 sound_fiq_write(s32 vol, s16 *buffer, u32 cnt)
   u32 wr = SoundCtrl.WritePtr;
   u32 written = 0;
   u32 ticks = SoundCtrl.Ticks;
+  if (SoundCtrl.eHRPWM0 == NULL) return cnt;
   while (written < cnt)
   {
     u32 next = (wr+1) % SOUND_SAMPLES;
@@ -540,7 +541,7 @@ void davinci_fiq_handler(void)
 static irqreturn_t ehrpwm_event_irq_handler(int irq, void *data)
 {
 	CLEAREvent();
-printk("Wrong handler called gpir %x h1pr %x h2pr %x\n", cp_intc_get_gpir(), cp_intc_get_hpir(0), cp_intc_get_hpir(1));
+//printk("Wrong handler called gpir %x h1pr %x h2pr %x\n", cp_intc_get_gpir(), cp_intc_get_hpir(0), cp_intc_get_hpir(1));
 	return IRQ_HANDLED;
 }
 
@@ -564,13 +565,13 @@ void fiq_acquire(void)
 {
   int ret;
   /* take control of the fiq interrupt  */
-printk("load acquired cnt %d\n", fiq_acquired);
+//printk("load acquired cnt %d\n", fiq_acquired);
   if (fiq_acquired++ > 0)
   {
-    printk("fiq already acquired\n");
+    //printk("fiq already acquired\n");
     return;
   }
-printk("get sound interrupt\n");
+//printk("get sound interrupt\n");
   // make sure we have a real handler in place just in case!
   ret = request_irq(IRQ_DA8XX_EHRPWM0, ehrpwm_event_irq_handler,
 				0, "ehrpwm_evt", &SoundCtrl);
@@ -578,7 +579,7 @@ printk("get sound interrupt\n");
   {
     printk("Error failed to get irq %d\n", ret);
   }
-printk("request irq id %x\n", &SoundCtrl);
+//printk("request irq id %x\n", &SoundCtrl);
 
   local_fiq_disable();
   if (claim_fiq(&io_fiq) == 0)
@@ -593,7 +594,7 @@ printk("request irq id %x\n", &SoundCtrl);
 
 void fiq_release(void)
 {
-printk("unload acquired cnt %d\n", fiq_acquired);
+//printk("unload acquired cnt %d\n", fiq_acquired);
   if (--fiq_acquired > 0) return;
   /* release the fiq interrupt */
   local_fiq_disable();
