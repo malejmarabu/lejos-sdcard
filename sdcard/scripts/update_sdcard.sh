@@ -60,11 +60,13 @@ then
   log "Install jre"
   rm -rf $rootfs/$LJHOME/ejre* 2> /dev/null
   log "Extracting jre"
-  tar -C $rootfs/$LJHOME -zxf ${newjre}
+  tar -C $rootfs/$LJHOME -zxf ${newjre} || error "JRE extract failed"
   echo ${newjre} > $rootfs/$LJHOME/jrever
   rm $rootfs/$LJHOME/jreopt
 fi
 cd $rootfs/$LJHOME
+log "Check Java"
+$rootfs/$LJHOME/ejre*/bin/java -version || error "Java not installed"
 if [ ! -f jreopt ];
 then
   log "Optimize java"

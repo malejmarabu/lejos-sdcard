@@ -14,5 +14,7 @@ log "Load modules..."
 ${LEJOS_HOME}/bin/init
 log "Start menu..."
 stopLog
+# stop console output going to sensor port 1
+dmesg -n 1
 # Run the menu
 (cd ${LEJOS_HOME}/bin/utils; ${LEJOS_HOME}/bin/jrun -jar EV3Menu.jar `hostname` `cat ${LEJOS_HOME}/version` >/dev/null 2>&1)

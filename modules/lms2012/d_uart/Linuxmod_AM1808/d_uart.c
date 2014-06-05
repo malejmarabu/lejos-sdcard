@@ -947,6 +947,7 @@ UBYTE     IntSuccess[INPUTS];
 #define   UART_MDR                      13
 
 #define   UART_RECBUF_SIZE              256
+#define   UART_SENDBUF_SIZE             256
 
 
 #ifdef    DEBUG_D_UART_ERROR
@@ -1025,6 +1026,12 @@ static    UBYTE Uart1RecBuf[UART_RECBUF_SIZE];
 static    UWORD Uart1RecBufIn;
 static    UWORD Uart1RecBufOut;
 
+static    UBYTE Uart1SendBuf[UART_SENDBUF_SIZE];
+static    UWORD Uart1SendBufIn;
+static    UWORD Uart1SendBufOut;
+static    DEFINE_SPINLOCK(Uart1Lock);
+
+
 static    UBYTE Uart1RecMesLng;
 static    UBYTE Uart1RecMes[UART_BUFFER_SIZE];
 static    UBYTE Uart1RecMesIn;
@@ -1039,8 +1046,14 @@ irqreturn_t Uart1Interrupt(int irq, void *dev_id)
   while (!(IntrType & 1))
   {
     if (IntrType == 2)
-    { // Transmitter ready
-
+    { // Transmitter ready, must be space for 16 bytes
+      int i;
+      for(i = 0; i < 16 && Uart1SendBufIn != Uart1SendBufOut; i++)
+      {
+        Uart1Base[UART_THR]   =  Uart1SendBuf[Uart1SendBufOut++];
+        if (Uart1SendBufOut >= UART_SENDBUF_SIZE)
+          Uart1SendBufOut = 0;
+      }
     }
     else
     { // Receiver ready
@@ -1090,6 +1103,8 @@ static    void Uart1Flush(void)
   Uart1RecBufIn         =  0;
   Uart1RecBufOut        =  0;
   Uart1RecMesIn         =  0;
+  Uart1SendBufIn        =  0;
+  Uart1SendBufOut       =  0;
 }
 
 
@@ -1156,21 +1171,31 @@ static UBYTE Uart1ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
   return (Length);
 }
 
-static int Uart1FifoCnt;
+
 static UBYTE Uart1Write(UBYTE Byte)
 {
-  UBYTE   Result = 0;
-
-  if (Uart1Base[UART_LSR] & 0x20)
-      Uart1FifoCnt = 16;
-  if (Uart1FifoCnt > 0)
+  UBYTE Result = 1;
+  unsigned long flags;
+  spin_lock_irqsave(&Uart1Lock, flags);
+  // data already in the buffer ? Then add to it
+  if ((Uart1SendBufIn != Uart1SendBufOut) || !(Uart1Base[UART_LSR] & 0x20))
   {
-    Uart1Base[UART_THR]   =  Byte;
-    Result                =  1;
-    Uart1FifoCnt--;
+      UWORD next = Uart1SendBufIn + 1;
+      if (next >= UART_SENDBUF_SIZE)
+          next = 0;
+      // buffer full?
+      if (next == Uart1SendBufOut)
+        Result = 0;
+      else
+      {
+        Uart1SendBuf[Uart1SendBufIn] = Byte;
+        Uart1SendBufIn = next;
+      }
   }
-
-  return (Result);
+  else
+    Uart1Base[UART_THR]   =  Byte;
+  spin_unlock_irqrestore(&Uart1Lock, flags);
+  return Result;
 }
 
 
@@ -1192,7 +1217,7 @@ static void Uart1Setup(ULONG BitRate)
 #else
   Uart1Base[UART_IER]   =  0x00;
 #endif
-  Uart1FifoCnt = 0;
+  Uart1SendBufIn = Uart1SendBufOut = 0;
 }
 
 
@@ -1219,7 +1244,16 @@ static enum hrtimer_restart Uart1ReceiveInterruptFake(struct hrtimer *pTimer)
     }
 
   }
-
+  while ((Uart1SendBufIn != Uart1SendBufOut) && (Uart1Base[UART_LSR] & 0x20))
+  {
+    int i;
+    for(i = 0; (i < 16) && (Uart1SendBufIn != Uart1SendBufOut); i++)
+    {
+      Uart1Base[UART_THR]   =  Uart1SendBuf[Uart1SendBufOut++];
+      if (Uart1SendBufOut >= UART_SENDBUF_SIZE)
+        Uart1SendBufOut = 0;
+    }
+  }
   return (HRTIMER_RESTART);
 }
 #endif
@@ -1310,6 +1344,11 @@ static    UBYTE Uart2RecBuf[UART_RECBUF_SIZE];
 static    UWORD Uart2RecBufIn;
 static    UWORD Uart2RecBufOut;
 
+static    UBYTE Uart2SendBuf[UART_SENDBUF_SIZE];
+static    UWORD Uart2SendBufIn;
+static    UWORD Uart2SendBufOut;
+static    DEFINE_SPINLOCK(Uart2Lock);
+
 static    UBYTE Uart2RecMesLng;
 static    UBYTE Uart2RecMes[UART_BUFFER_SIZE];
 static    UBYTE Uart2RecMesIn;
@@ -1325,7 +1364,13 @@ irqreturn_t Uart2Interrupt(int irq, void *dev_id)
   {
     if (IntrType == 2)
     { // Transmitter ready
-
+      int i;
+      for(i = 0; i < 16 && Uart2SendBufIn != Uart2SendBufOut; i++)
+      {
+        Uart2Base[UART_THR]   =  Uart2SendBuf[Uart2SendBufOut++];
+        if (Uart2SendBufOut >= UART_SENDBUF_SIZE)
+          Uart2SendBufOut = 0;
+      }
     }
     else
     { // Receiver ready
@@ -1375,6 +1420,8 @@ static    void Uart2Flush(void)
   Uart2RecBufIn         =  0;
   Uart2RecBufOut        =  0;
   Uart2RecMesIn         =  0;
+  Uart2SendBufIn        =  0;
+  Uart2SendBufOut       =  0;
 }
 
 
@@ -1442,23 +1489,31 @@ static UBYTE Uart2ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
   return (Length);
 }
 
-static int Uart2FifoCnt;
 static UBYTE Uart2Write(UBYTE Byte)
 {
-  UBYTE   Result = 0;
-
-  if (Uart2Base[UART_LSR] & 0x20)
-      Uart2FifoCnt = 16;
-  if (Uart2FifoCnt > 0)
+  UBYTE Result = 1;
+  unsigned long flags;
+  spin_lock_irqsave(&Uart2Lock, flags);
+  // data already in the buffer ? Then add to it
+  if ((Uart2SendBufIn != Uart2SendBufOut) || !(Uart2Base[UART_LSR] & 0x20))
   {
-    Uart2Base[UART_THR]   =  Byte;
-    Result                =  1;
-    Uart2FifoCnt--;
+      UWORD next = Uart2SendBufIn + 1;
+      if (next >= UART_SENDBUF_SIZE)
+          next = 0;
+      // buffer full?
+      if (next == Uart2SendBufOut)
+        Result = 0;
+      else
+      {
+        Uart2SendBuf[Uart2SendBufIn] = Byte;
+        Uart2SendBufIn = next;
+      }
   }
-
-  return (Result);
+  else
+    Uart2Base[UART_THR]   =  Byte;
+  spin_unlock_irqrestore(&Uart2Lock, flags);
+  return Result;
 }
-
 
 
 static void Uart2Setup(ULONG BitRate)
@@ -1474,8 +1529,7 @@ static void Uart2Setup(ULONG BitRate)
   Uart2Base[UART_FCR]   =  0x01;
   Uart2Base[UART_MCR]   =  0x00;
 
-  Uart2Base[UART_IER]   =  0x01;
-  Uart2FifoCnt = 0;
+  Uart2Base[UART_IER]   =  0x03;
 }
 
 

@@ -85,6 +85,7 @@ enum
 {
   ONE_SHOT,
   MANUAL,
+  SAMPLES,
   IDLE
 } TIMER_MODES;
 
@@ -562,6 +563,17 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
     return (ret);   // Keep on or stop doing the job
 }
 
+static void cancel(void)
+{
+    sound_fiq_disable();
+    Device1TimerCancel();
+    SOUNDDisable;
+    SETEnable(0);
+    CLEAREvent();
+    EHRPWMClkDisable;
+    TimerMode = IDLE;
+}
+
 
 static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count, loff_t *Data)
 {
@@ -579,11 +591,18 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
     switch(CommandBuffer[0])
     {
       case SERVICE:
-            if (Count > 1)
-              BytesWritten = sound_fiq_write(Level, (s16 *)(CommandBuffer+1), (Count - 1)/2)*2;
+            if (TimerMode != SAMPLES)
+                BytesWritten = -1;
+            else
+            {
+              if (Count > 1)
+                BytesWritten = sound_fiq_write(Level, (s16 *)(CommandBuffer+1), (Count - 1)/2)*2;
+            }
             break;
 
       case TONE:
+            if (TimerMode == SAMPLES)
+              cancel();
             if (TimerMode == ONE_SHOT)
             {
                 Level = CommandBuffer[1];
@@ -663,41 +682,36 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
     	  	  	  	    break;
 
       case PLAY:
-              SOUNDDisable;
-              SOUNDPwmModuleSetupPcm;
-              Level = CommandBuffer[1];
-              Frequency = (UWORD)(CommandBuffer[2] + (CommandBuffer[3] << 8));
-              //printk("In play\n");
-              if (Frequency <= 16000)
-                scale = 3;
-              else if (Frequency <= 32000)
-                scale = 2;
-              else
-                scale = 1;
-              Period = (UWORD)(SOUND_MASTER_CLOCK / (Frequency*scale));
-              SETPwmPeriod(Period);
-              CLEAREvent();
-              SETEvent(scale);
-              SETSoundLevel(1);
-              msleep(10);
-              SOUNDEnable;
-              sound_fiq_enable(eHRPWM0, Frequency, Period);
-              SETEnable(1);
-              BytesWritten = 2; // CMD and Level
-              break;
+            if (TimerMode != SAMPLES)
+              cancel();
+            SOUNDDisable;
+            SOUNDPwmModuleSetupPcm;
+            Level = CommandBuffer[1];
+            Frequency = (UWORD)(CommandBuffer[2] + (CommandBuffer[3] << 8));
+            //printk("In play\n");
+            if (Frequency <= 16000)
+              scale = 3;
+            else if (Frequency <= 32000)
+              scale = 2;
+            else
+              scale = 1;
+            Period = (UWORD)(SOUND_MASTER_CLOCK / (Frequency*scale));
+            SETPwmPeriod(Period);
+            CLEAREvent();
+            SETEvent(scale);
+            SETSoundLevel(1);
+            msleep(10);
+            SOUNDEnable;
+            TimerMode = SAMPLES;
+            sound_fiq_enable(eHRPWM0, Frequency, Period);
+            SETEnable(1);
+            BytesWritten = 2; // CMD and Level
+            break;
 
       case BREAK:
-              BytesWritten = sound_fiq_disable();
-              if (BytesWritten > 0)
-              {
-                Device1TimerCancel();
-                SOUNDDisable;
-                SETEnable(0);
-                CLEAREvent();
-                EHRPWMClkDisable;
-                TimerMode = IDLE;
-              }
-              break;
+            cancel();
+            BytesWritten = 1;
+            break;
 
       default:
               break;

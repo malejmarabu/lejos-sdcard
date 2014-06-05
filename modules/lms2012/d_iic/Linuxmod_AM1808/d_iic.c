@@ -407,7 +407,6 @@ static RESULT IicPortReceive(UBYTE Port,UBYTE *Buffer, UWORD InLength)
     else
     {
       Result  =  FAIL;
-      printk("i2c err p %d p2 %d\n", Port, IicCtrl.data_package[Port].port);
     }
   }
   else
