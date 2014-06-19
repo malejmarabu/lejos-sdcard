@@ -33,9 +33,8 @@ log "Remove temp files"
 cd $rootfs
 rm -rf lejosimage
 cd /
-log "Installing kernel"
-mv $bootfs/uImage $bootfs/uImageNoobs
-mv $bootfs/uImageStandard $bootfs/uImage
+log "Configure boot"
+mv $bootfs/boot.scr $bootfs/setup.scr
 log "Sync disks"
 sync
 sync

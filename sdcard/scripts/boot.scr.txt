@@ -1,0 +1,18 @@
+# leJOS noobs boot script. Load the standard kernel with a memory
+# based rootfs that is loaded from the fat32 partition and which contains an
+# init script that is used to install the leJOS system.
+# To make this script active rename it to boot.scr this will force a resinstall
+# of leJOS. At the end of the install it will be renamed to allow the system
+# to reboot using the newly installed file system.
+
+# first load the kernel into memory
+fatload mmc 0 ${loadaddr} uImage
+# now the root file system 
+fatload mmc 0 ${filesysaddr} rootfs.cpio.gz
+# set the standard boot args
+run mmcargs
+#modify them to use the rootfs
+setenv bootargs ${bootargs} initrd=${filesysaddr},0x${filesize}
+# now boot the system
+run mmcboot
+

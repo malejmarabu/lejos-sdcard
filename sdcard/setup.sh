@@ -24,7 +24,6 @@ cp -r lejosfs $img
 cp scripts/funcs.sh $img/lejosfs/home/root/lejos/bin
 cp scripts/spinner.sh $img/lejosfs/home/root/lejos/bin
 cp -r ../kernel/modules $img
-cp external/lmsfs.tar.bz2 $img 
 mkdir $img/netmods
 cp ../modules/net/bin/* $img/netmods
 mkdir $img/mod
@@ -52,8 +51,9 @@ rm -rf zipimage 2> /dev/null
 mkdir zipimage
 tar cfj zipimage/lejosimage.bz2 lejosimage
 cp $img/version zipimage
-cp ../kernel/uImage zipimage/uImageStandard
-cp ../kernel/uImageNoobs zipimage/uImage
+cp ../kernel/uImage zipimage
+cp boot.scr zipimage
+cp rootfs.cpio.gz zipimage
 mkdir zipimage/lejos
 mkdir zipimage/lejos/images
 mkdir zipimage/lejos/bin
@@ -67,5 +67,5 @@ cp scripts/lejoslogo.ev3i zipimage/lejos/images
 
 rm lejosimage.zip 2> /dev/null
 cd zipimage
-zip -r ../lejosimage.zip u* l* v*
+zip -r ../lejosimage.zip b* u* r* l* v*
 cd ..

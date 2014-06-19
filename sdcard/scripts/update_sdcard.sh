@@ -8,6 +8,9 @@ LJHOME=home/root/lejos
 echo Java is $jvm
 current=${PWD}
 log "Installing rootfs"
+cd "$rootfs"
+gunzip -c "$bootfs"/rootfs.cpio.gz | cpio -i
+cd "$current"
 tar -C "$rootfs" -jxf lmsfs.tar.bz2 
 rm "$rootfs"/etc/mtab
 rm "$rootfs"/etc/wpa_supplicant.conf
