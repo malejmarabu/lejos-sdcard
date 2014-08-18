@@ -15,6 +15,7 @@ sudo dpkg-deb -x external/libparted* $basefs
 sudo dpkg-deb -x external/libreadline* $basefs
 sudo dpkg-deb -x external/libselinux* $basefs
 sudo dpkg-deb -x external/libdevmapper* $basefs
+sudo dpkg-deb -x external/e2fsck-static* $basefs
 sudo cp scripts/init $basefs
 sudo rm rootfs.cpio 2> /dev/null
 cd "$basefs"

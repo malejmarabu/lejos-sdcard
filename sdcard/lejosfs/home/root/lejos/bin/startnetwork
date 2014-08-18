@@ -19,7 +19,7 @@ ifconfig br0 ${NETADDRESS} netmask 255.255.255.0
 brctl setfd br0 0
 brctl stp br0 off
 # setup the USB interface
-modprobe g_ether
+#modprobe g_ether
 ifconfig usb0 0.0.0.0
 brctl addif br0 usb0
 # make this the default gateway for now

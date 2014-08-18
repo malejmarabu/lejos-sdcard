@@ -523,7 +523,7 @@ static int __devinit st7586fb_probe (struct spi_device *spi)
 
 	// Move initing of display to ioctl call to avoid dispaly flickering
 	// as dispaly has already been inited in uboot
-	// retval |= st7586fb_init_display(par);
+	retval |= st7586fb_init_display(par);
 	if (retval < 0)
 		goto init_fail;
 

@@ -28,6 +28,8 @@ mkdir $img/netmods
 cp ../modules/net/bin/* $img/netmods
 mkdir $img/mod
 cp ../modules/lms2012/bin/* $img/mod
+mkdir $img/lib
+cp ../native/bin/*.so $img/lib
 cp external/wpa_supplicant $img/$LJHOME/bin
 dpkg-deb -x external/libjna* $img/libjna
 dpkg-deb -x external/libffi* $img/libjna
@@ -38,6 +40,7 @@ dpkg-deb -x external/firmware-realtek* $img/firmware
 cd $img/lejosfs
 dpkg-deb --fsys-tarfile ../../external/bridge-utils* | tar x ./usr/sbin/brctl
 cd ../..
+
 cp ${LJGIT}/jna*/jnalib/build/jna.jar $img
 cp ${LJGIT}/ev3classes/ev3classes.jar $img
 cp ${LJGIT}/DBusJava/dbusjava.jar $img

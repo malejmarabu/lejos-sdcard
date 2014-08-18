@@ -15,4 +15,4 @@ echo > /dev/tty1
 ver=`cat /home/root/lejos/version`
 ver=${ver:0:22}
 echo $ver > /dev/tty1
-echo -n "Starting..." > /dev/tty1
+echo -n -e "Starting...\r" > /dev/tty1
