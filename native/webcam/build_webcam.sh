@@ -17,5 +17,5 @@ project=`dirname "$script"`
 echo $project
 source ../../kernel/env_setup
 PATH=${AM1808_COMPILER}:$PATH
- arm-none-linux-gnueabi-gcc -shared -o libwebcam.so WebcamImp.c -fpic -I/usr/lib/jvm/java-7-openjdk-i386/include -std=c99 -Wall  
+ arm-none-linux-gnueabi-gcc -shared -o libev3video.so EV3VideoImp.c -fpic -I/usr/lib/jvm/java-7-openjdk-i386/include -std=c99 -Wall  
 cp *.so ../bin

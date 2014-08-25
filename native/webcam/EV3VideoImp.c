@@ -2,7 +2,7 @@
  * Original code provided by Gabriel Ferrer. 
  * Imported to leJOS by Andy
  */
-#include "Webcam.h"  
+#include "lejos_internal_ev3_EV3Video.h"  
    
  #include <stdio.h>  
  #include <stdlib.h>  
@@ -87,7 +87,7 @@
   return -1;  
  }  
    
- jboolean init_device(JNIEnv * env, jclass cls) {  
+ jboolean init_device(JNIEnv * env, jobject obj) {  
   struct v4l2_capability cap;  
   struct v4l2_cropcap cropcap;  
   struct v4l2_crop crop;  
@@ -137,9 +137,9 @@
   } else {  
    /* Errors ignored. */  
   }  
-   
-  jfieldID width_id = (*env)->GetStaticFieldID(env, cls, "width", "I");  
-  jfieldID height_id = (*env)->GetStaticFieldID(env, cls, "height", "I");  
+  jclass cls = (*env)->GetObjectClass(env, obj); 
+  jfieldID width_id = (*env)->GetFieldID(env, cls, "width", "I");  
+  jfieldID height_id = (*env)->GetFieldID(env, cls, "height", "I");  
    
   if (NULL == width_id || NULL == height_id) {  
    sprintf(exceptionBuffer, "width or height not present in Webcam.java");   
@@ -149,8 +149,8 @@
   CLEAR(fmt);  
    
   fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;  
-  fmt.fmt.pix.width    = (*env)->GetStaticIntField(env, cls, width_id);  
-  fmt.fmt.pix.height   = (*env)->GetStaticIntField(env, cls, height_id);  
+  fmt.fmt.pix.width    = (*env)->GetIntField(env, obj, width_id);  
+  fmt.fmt.pix.height   = (*env)->GetIntField(env, obj, height_id);  
   fmt.fmt.pix.pixelformat = FORMAT;  
   fmt.fmt.pix.field    = V4L2_FIELD_INTERLACED;  
    
@@ -158,8 +158,8 @@
    return errno_exit(env, "VIDIOC_S_FMT");  
   }  
    
-  (*env)->SetStaticIntField(env, cls, width_id, fmt.fmt.pix.width);  
-  (*env)->SetStaticIntField(env, cls, height_id, fmt.fmt.pix.height);  
+  (*env)->SetIntField(env, obj, width_id, fmt.fmt.pix.width);  
+  (*env)->SetIntField(env, obj, height_id, fmt.fmt.pix.height);  
    
   /* Buggy driver paranoia. */  
   min = fmt.fmt.pix.width * 2;  
@@ -247,9 +247,9 @@
   return -1;  
  }  
    
- JNIEXPORT void JNICALL Java_Webcam_setup(JNIEnv *env, jclass cls) {  
+ JNIEXPORT void JNICALL Java_lejos_internal_ev3_EV3Video_setup(JNIEnv *env, jobject obj) {  
   if (open_device(env)) {  
-   if (init_device(env, cls)) {  
+   if (init_device(env, obj)) {  
     start_capturing(env);  
    }  
   }  
@@ -293,7 +293,7 @@
   return -1;  
  }  
    
- JNIEXPORT void JNICALL Java_Webcam_grab(JNIEnv * env, jclass cls, 
+ JNIEXPORT void JNICALL Java_lejos_internal_ev3_EV3Video_grab(JNIEnv * env, jobject obj, 
                                          jbyteArray img) {  
   int timeouts = 0;  
   for (;;) {  
@@ -362,7 +362,7 @@
   fd = -1;  
  }  
    
- JNIEXPORT void JNICALL Java_Webcam_dispose(JNIEnv *env, jclass cls) {  
+ JNIEXPORT void JNICALL Java_lejos_internal_ev3_EV3Video_dispose(JNIEnv *env, jobject obj) {  
   stop_capturing(env);  
   uninit_device(env);  
   close_device(env);  
