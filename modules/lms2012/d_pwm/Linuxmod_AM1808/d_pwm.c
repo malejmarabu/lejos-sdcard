@@ -38,19 +38,12 @@ int       HwInvBits  =  0;
 #define   SOFT_TIMER_MS                 4
 #define   SOFT_TIMER_SETUP              (SOFT_TIMER_MS * 1000000)
 
-/*
- *  NO_OF_TACHO_SAMPLES holds the number of recent tacho samples
- */
-#define   NO_OF_TACHO_SAMPLES           128
+
 #define   NO_OF_OUTPUT_PORTS            4
 
 #define   MAX_PWM_CNT                   (10000)
 #define   MAX_SPEED                     (100)
 #define   SPEED_PWMCNT_REL              (100) //(MAX_PWM_CNT/MAX_SPEED)
-
-
-#define   COUNTS_PER_PULSE_LM           12800L
-#define   COUNTS_PER_PULSE_MM           8100L
 
 
 /*
@@ -497,6 +490,7 @@ static    UWORD   *eHRPWM1;
 static    UWORD   *eCAP0;
 static    UWORD   *eCAP1;
 static    ULONG   *TIMER64P3;
+static    UWORD   Locked;
 
 static    MOTOR   Motor[NO_OF_OUTPUT_PORTS];
 
@@ -679,18 +673,13 @@ static SLONG FixAbs(SLONG i)
 	return (i > 0 ? i : -i);
 }
 #define INT_TO_FIX(i) (i*FIX_SCALE)
-static SLONG STOP_LIMIT = INT_TO_FIX(2);
+static SLONG STOP_LIMIT = INT_TO_FIX(1)/2;
 
 static SLONG F_SMOOTH1 = INT_TO_FIX(375)/1000;
 static SLONG F_SMOOTH2 = INT_TO_FIX(625)/1000;
 static SLONG S_SMOOTH1 = INT_TO_FIX(750)/1000;
 static SLONG S_SMOOTH2 = INT_TO_FIX(250)/1000;
-/*
-static SLONG F_SMOOTH1 = INT_TO_FIX(300)/1000;
-static SLONG F_SMOOTH2 = INT_TO_FIX(700)/1000;
-static SLONG S_SMOOTH1 = INT_TO_FIX(750)/1000;
-static SLONG S_SMOOTH2 = INT_TO_FIX(250)/1000;
-*/
+
 static SLONG MAX_POWER = INT_TO_FIX(100);
 #define NO_LIMIT 0x7fffffff
 
@@ -802,7 +791,6 @@ void      StopAndBrakeMotor(UBYTE MotorNo)
   ReadyStatus             &=  ~(0x01 << MotorNo);
   TestStatus              &=  ~(0x01 << MotorNo);
   Motor[MotorNo].Power     =  0;
-  Motor[MotorNo].State     =  BRAKED;
   Motor[MotorNo].moving = FALSE;
   SetPower(MotorNo, Motor[MotorNo].Power, 0);
   SetBrake(MotorNo);
@@ -814,7 +802,6 @@ void      StopAndFloatMotor(UBYTE MotorNo)
   ReadyStatus             &=  ~(0x01 << MotorNo);
   TestStatus              &=  ~(0x01 << MotorNo);
   Motor[MotorNo].Power     =  0;
-  Motor[MotorNo].State     =  IDLE;
   Motor[MotorNo].moving = FALSE;
   SetPower(MotorNo, Motor[MotorNo].Power, 0);
   SetCoast(MotorNo);
@@ -865,31 +852,16 @@ static void calcPower(MOTOR *pm, SLONG error, SLONG P, SLONG I, SLONG D, SLONG o
     SLONG newPower, power;
 	pm->err1 = FixMult(pm->err1, F_SMOOTH1) + FixMult(error, F_SMOOTH2);  // fast smoothing
 	pm->err2 = FixMult(pm->err2, S_SMOOTH1) + FixMult(error, S_SMOOTH2); // slow smoothing
-	// Original values
-	//err1 = 0.5f * err1 + 0.5f * error;  // fast smoothing
-	//err2 = 0.8f * err2 + 0.2f * error; // slow smoothing
-    newPower = pm->basePower + FixMult(P, pm->err1) + FixMult(D, (pm->err1 - pm->err2));
+
+	newPower = pm->basePower + FixMult(P, pm->err1) + FixMult(D, (pm->err1 - pm->err2));
 	pm->basePower = pm->basePower + FixMult(I, (newPower - pm->basePower));
-	/*
-    if (pm->err1 > 0)
-    	pm->basePower += I;
-    else if (pm->err1 < 0)
-    	pm->basePower -= I;
-    else
-    	pm->basePower /= 2;
-    */
-	if (pm->basePower > MAX_POWER)
-		pm->basePower = MAX_POWER;
-	else if (pm->basePower < -MAX_POWER)
-		pm->basePower = -MAX_POWER;
-	//newPower = (float) (power*0.75 + newPower*0.25);
+    if (pm->basePower > MAX_POWER)
+        pm->basePower = MAX_POWER;
+    else if (pm->basePower < -MAX_POWER)
+        pm->basePower = -MAX_POWER;
 	power = (newPower > MAX_POWER ? MAX_POWER : newPower < -MAX_POWER ? -MAX_POWER : newPower);
 	power = FixRound(power*(SLONG)SPEED_PWMCNT_REL);
 	SetPower(pm->no, power, offset);
-    //pm->Power = ((power * (10000 - FixAbs(offset)))/10000) + offset;
-	//printk("e %d e1 %d p %d\n", error, pm->err1, pm->Power);
-	//mode = (power == 0 ? TachoMotorPort.STOP : TachoMotorPort.FORWARD);
-	//mode = TachoMotorPort.FORWARD;
 }
 
 
@@ -935,6 +907,7 @@ void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3, int v1
 	pm->State = UNLIMITED_REG;
 	pm->shared->serial++;
 }
+
 /**
  * Monitors time and tachoCount to regulate velocity and stop motor rotation at limit angle
  */
@@ -1047,12 +1020,13 @@ int locked[4];
  */
 static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 {
-  UBYTE No;
+  int No;
 
   static SLONG volatile TmpTacho;
   static SLONG volatile Tmp;
 
   hrtimer_forward_now(pTimer,Device1Time);
+  if (Locked) return (HRTIMER_RESTART);
   for (No = 0; No < NO_OF_OUTPUT_PORTS; No++)
   {
     TmpTacho = Motor[No].IrqTacho;
@@ -1062,17 +1036,8 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
     Motor[No].OldTachoCnt    =  TmpTacho;
     Motor[No].TimeCnt       +=  Motor[No].TimeInc;  // Add or sub so that TimerCnt is 1 mS resolution
 
-    /* Update shared memory */
-    /*
-    pMotor[No].curCnt   =  Motor[No].curCnt;
-    pMotor[No].curVelocity   = Motor[No].curVelocity;
-    pMotor[No].tachoCnt   =  Motor[No].TachoCnt;
-    pMotor[No].time = Motor[No].TimeCnt;
-*/
-
     if (FALSE == Motor[No].Mutex)
     {
-        //Motor[No].TimeCnt       +=  Motor[No].TimeInc;  // Add or sub so that TimerCnt is 1 mS resolution
       switch(Motor[No].State)
       {
         case UNLIMITED_UNREG:
@@ -1094,7 +1059,6 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
         	break;
         case BRAKED:
         {
-          //BrakeMotor(No, Motor[No].TachoCnt);
         }
         break;
 
@@ -1167,191 +1131,176 @@ static SLONG getVal(SBYTE *buf, SLONG offset)
 static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
 {
 
-  SBYTE   Buf[64];
+  SBYTE   KBuffer[64*4];
+  SBYTE   *Buf = KBuffer;
   int     Lng = 0;
+  int     Len = 0;
 
   copy_from_user(Buf,Buffer,Count);
-
-  switch((UBYTE)(Buf[0]))
+  Locked = TRUE;
+  while (Count > 0)
   {
-
-    case opPROGRAM_STOP:
+    switch((UBYTE)(Buf[0]))
     {
-      UBYTE Tmp;
 
-      for (Tmp = 0; Tmp < OUTPUTS; Tmp++)
+      case opPROGRAM_STOP:
       {
+        UBYTE Tmp;
 
-        Motor[Tmp].Mutex   =  TRUE;
-        ReadyStatus       &=  ~(0x01 << Tmp);   // Clear Ready flag
-        TestStatus        &=  ~(0x01 << Tmp);   // Clear Test flag
+        for (Tmp = 0; Tmp < OUTPUTS; Tmp++)
+        {
 
-        Motor[Tmp].Power       = 0;
+          Motor[Tmp].Mutex   =  TRUE;
+          ReadyStatus       &=  ~(0x01 << Tmp);   // Clear Ready flag
+          TestStatus        &=  ~(0x01 << Tmp);   // Clear Test flag
+
+          Motor[Tmp].Power       = 0;
 
           Motor[Tmp].State        = IDLE;
           Motor[Tmp].moving = FALSE;
           SetCoast(Tmp);
 
-        Motor[Tmp].Mutex = FALSE;
-      }
-    }
-    break;
-
-    case opPROGRAM_START:
-    break;
-
-    case opOUTPUT_SET_TYPE:
-    {
-      UBYTE Tmp = Buf[1];
-      Motor[Tmp].Mutex  =  TRUE;
-      SETMotorType(Tmp, Buf[2]);             //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
-      SetCoast(Tmp);
-      // All counts are reset when motor type changes
-      Motor[Tmp].TachoCnt = 0;
-      Motor[Tmp].curCnt      =  0;
-      Motor[Tmp].curVelocity = 0;
-      pMotor[Tmp].tachoCnt  =  0;
-      pMotor[Tmp].curVelocity = 0;
-      pMotor[Tmp].curCnt = 0;
-      pMotor[Tmp].state = ST_IDLE;
-      Motor[Tmp].TimeCnt       =  0;
-      Motor[Tmp].moveP = getVal(Buf, 3);
-      Motor[Tmp].moveI = getVal(Buf, 7);
-      Motor[Tmp].moveD = getVal(Buf, 11);
-      Motor[Tmp].holdP = getVal(Buf, 15);
-      Motor[Tmp].holdI = getVal(Buf, 19);
-      Motor[Tmp].holdD = getVal(Buf, 23);
-      Motor[Tmp].offset = getVal(Buf, 27);
-      Motor[Tmp].deadBand = getVal(Buf, 31);
-      Motor[Tmp].stallCnt = 0;
-      Motor[Tmp].stallLimit = intToFix(50);
-      Motor[Tmp].stallTime = 1000;
-      Motor[Tmp].TimeInc = SOFT_TIMER_MS;
-      Motor[Tmp].basePower = 0;
-      Motor[Tmp].Power = 0;
-      Motor[Tmp].err1 = 0;
-      Motor[Tmp].err2 = 0;
-      reset(&Motor[Tmp]);
-      Motor[Tmp].State  =  IDLE;
-      Motor[Tmp].Mutex         =  FALSE;
-    }
-    break;
-
-    case opOUTPUT_RESET:
-    {
-      UBYTE Tmp = Buf[1];
-
-
-          Motor[Tmp].Mutex         =  TRUE;
-          Motor[Tmp].TachoCnt      =  0;
-          pMotor[Tmp].tachoCnt     =  0;
-          Motor[Tmp].TimeCnt       =  0;
-          reset(&Motor[Tmp]);
-          Motor[Tmp].Mutex         =  FALSE;
-
-    }
-    break;
-
-    case opOUTPUT_CLR_COUNT:
-    {
-      UBYTE Tmp = Buf[1];
-          Motor[Tmp].Mutex         =  TRUE;
-          pMotor[Tmp].tachoCnt     =  0;
-          reset(&Motor[Tmp]);
-          Motor[Tmp].Mutex         =  FALSE;
-    }
-    break;
-
-    case opOUTPUT_STOP:
-    {
-      UBYTE Tmp = Buf[1];
-
-          Motor[Tmp].Mutex     = TRUE;
-
-          if (Buf[2])
-          {
-            StopAndBrakeMotor(Tmp);
-          }
-          else
-          {
-            StopAndFloatMotor(Tmp);
-          }
-          Motor[Tmp].State =  BRAKE;
           Motor[Tmp].Mutex = FALSE;
-    }
-    break;
-
-    case opOUTPUT_POWER:
-    {
-      UBYTE Tmp = Buf[1];
-      SLONG power;
-
-
-      CheckSpeedPowerLimits(&(Buf[2]));
-      Motor[Tmp].Mutex       = TRUE;
-      power = (SLONG)(Buf[2]) * (SLONG)SPEED_PWMCNT_REL;
-
-      if (power != Motor[Tmp].Power)
-      {
-        Motor[Tmp].Power  = power;
-        SetPower(Tmp, power, 0);
+        }
+        Len = 1;
       }
-      Motor[Tmp].Mutex = FALSE;
+      break;
+
+      case opPROGRAM_START:
+      break;
+
+      case opOUTPUT_SET_TYPE:
+      {
+        UBYTE Tmp = Buf[1];
+        Motor[Tmp].Mutex  =  TRUE;
+        SETMotorType(Tmp, Buf[2]);             //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
+        SetCoast(Tmp);
+        // All counts are reset when motor type changes
+        Motor[Tmp].TachoCnt = 0;
+        Motor[Tmp].curCnt      =  0;
+        Motor[Tmp].curVelocity = 0;
+        pMotor[Tmp].tachoCnt  =  0;
+        pMotor[Tmp].curVelocity = 0;
+        pMotor[Tmp].curCnt = 0;
+        pMotor[Tmp].state = ST_IDLE;
+        Motor[Tmp].TimeCnt       =  0;
+        Motor[Tmp].moveP = getVal(Buf, 3);
+        Motor[Tmp].moveI = getVal(Buf, 7);
+        Motor[Tmp].moveD = getVal(Buf, 11);
+        Motor[Tmp].holdP = getVal(Buf, 15);
+        Motor[Tmp].holdI = getVal(Buf, 19);
+        Motor[Tmp].holdD = getVal(Buf, 23);
+        Motor[Tmp].offset = getVal(Buf, 27);
+        Motor[Tmp].deadBand = getVal(Buf, 31);
+        Motor[Tmp].stallCnt = 0;
+        Motor[Tmp].stallLimit = intToFix(50);
+        Motor[Tmp].stallTime = 1000;
+        Motor[Tmp].TimeInc = SOFT_TIMER_MS;
+        Motor[Tmp].basePower = 0;
+        Motor[Tmp].Power = 0;
+        Motor[Tmp].err1 = 0;
+        Motor[Tmp].err2 = 0;
+        reset(&Motor[Tmp]);
+        Motor[Tmp].State  =  IDLE;
+        Motor[Tmp].Mutex         =  FALSE;
+        Len = 35;
+      }
+      break;
+
+      case opOUTPUT_RESET:
+      {
+        UBYTE Tmp = Buf[1];
+
+
+        Motor[Tmp].Mutex         =  TRUE;
+        Motor[Tmp].TachoCnt      =  0;
+        pMotor[Tmp].tachoCnt     =  0;
+        Motor[Tmp].TimeCnt       =  0;
+        reset(&Motor[Tmp]);
+        Motor[Tmp].Mutex         =  FALSE;
+        Len = 2;
+
+      }
+      break;
+
+      case opOUTPUT_CLR_COUNT:
+      {
+        UBYTE Tmp = Buf[1];
+        Motor[Tmp].Mutex         =  TRUE;
+        pMotor[Tmp].tachoCnt     =  0;
+        reset(&Motor[Tmp]);
+        Motor[Tmp].Mutex         =  FALSE;
+        Len = 2;
+      }
+      break;
+
+      case opOUTPUT_STOP:
+      {
+        UBYTE Tmp = Buf[1];
+
+        Motor[Tmp].Mutex     = TRUE;
+
+        if (Buf[2])
+        {
+          StopAndBrakeMotor(Tmp);
+        }
+        else
+        {
+          StopAndFloatMotor(Tmp);
+        }
+        Motor[Tmp].State =  BRAKE;
+        Motor[Tmp].Mutex = FALSE;
+        Len = 3;
+      }
+      break;
+
+      case opOUTPUT_POWER:
+      {
+        UBYTE Tmp = Buf[1];
+        SLONG power;
+
+
+        CheckSpeedPowerLimits(&(Buf[2]));
+        Motor[Tmp].Mutex       = TRUE;
+        power = (SLONG)(Buf[2]) * (SLONG)SPEED_PWMCNT_REL;
+
+        if (power != Motor[Tmp].Power)
+        {
+          Motor[Tmp].Power  = power;
+          SetPower(Tmp, power, 0);
+        }
+        Motor[Tmp].Mutex = FALSE;
+        Len = 3;
+      }
+      break;
+
+      case opOUTPUT_START:
+      {
+        UBYTE Tmp = Buf[1];
+
+
+        Motor[Tmp].Mutex         =  TRUE;
+        //startSubMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10), Buf[15]);
+        startMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10), getVal(Buf, 14), getVal(Buf, 18),
+                  getVal(Buf, 22), getVal(Buf, 26), getVal(Buf, 30), getVal(Buf, 34), getVal(Buf, 38), getVal(Buf, 42),
+                  getVal(Buf, 46), getVal(Buf, 50), Buf[54]);
+        Motor[Tmp].Mutex         =  FALSE;
+        Len = 55;
+
+      }
+      break;
+
+      default:
+      {
+        Len = Count;
+      }
+      break;
     }
-    break;
-
-    case opOUTPUT_SPEED:
-    break;
-
-    case opOUTPUT_START:
-    {
-      UBYTE Tmp = Buf[1];
-
-
-          Motor[Tmp].Mutex         =  TRUE;
-          //startSubMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10), Buf[15]);
-          startMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10), getVal(Buf, 14), getVal(Buf, 18),
-                    getVal(Buf, 22), getVal(Buf, 26), getVal(Buf, 30), getVal(Buf, 34), getVal(Buf, 38), getVal(Buf, 42),
-                    getVal(Buf, 46), getVal(Buf, 50), Buf[54]);
-          Motor[Tmp].Mutex         =  FALSE;
-
-    }
-    break;
-
-    case opOUTPUT_POLARITY:
-    break;
-
-    case opOUTPUT_POSITION:
-    {
-    }
-    break;
-
-    case opOUTPUT_STEP_POWER:
-    break;
-
-    case opOUTPUT_TIME_POWER:
-    break;
-
-    case opOUTPUT_STEP_SPEED:
-    break;
-
-    case opOUTPUT_TIME_SPEED:
-    break;
-
-    case opOUTPUT_STEP_SYNC:
-
-    break;
-
-    case opOUTPUT_TIME_SYNC:
-
-    break;
-
-    default:
-    {
-    }
-    break;
+    Count -= Len;
+    Buf += Len;
   }
 
+  Locked = FALSE;
   return (Lng);
 }
 
