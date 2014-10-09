@@ -162,40 +162,22 @@ enum
 
 enum
 {
-  UNLIMITED_UNREG,
-  UNLIMITED_REG,
-  LIMITED_REG_STEPUP,
-  LIMITED_REG_STEPCONST,
-  LIMITED_REG_STEPDOWN,
-  LIMITED_UNREG_STEPUP,
-  LIMITED_UNREG_STEPCONST,
-  LIMITED_UNREG_STEPDOWN,
-  LIMITED_REG_TIMEUP,
-  LIMITED_REG_TIMECONST,
-  LIMITED_REG_TIMEDOWN,
-  LIMITED_UNREG_TIMEUP,
-  LIMITED_UNREG_TIMECONST,
-  LIMITED_UNREG_TIMEDOWN,
-  LIMITED_STEP_SYNC,
-  LIMITED_TURN_SYNC,
-  LIMITED_DIFF_TURN_SYNC,
-  SYNCED_SLAVE,
-  RAMP_DOWN_SYNC,
-  HOLD,
-  BRAKED,
-  STOP_MOTOR,
-  IDLE,
+  STATE_UNREG,
+  STATE_REG,
+  STATE_FLOAT,
+  STATE_BRAKE,
+  STATE_IDLE,
 };
 
 enum
 {
-    ST_IDLE,
-    ST_STALL,
-    ST_HOLD,
-    ST_START,
-    ST_ACCEL,
-    ST_MOVE,
-    ST_DECEL
+    REG_IDLE,
+    REG_STALL,
+    REG_HOLD,
+    REG_START,
+    REG_ACCEL,
+    REG_MOVE,
+    REG_DECEL
 };
 
 
@@ -833,10 +815,10 @@ static void endMove(MOTOR *pm, UBYTE stalled)
 		// stalled try and maintain current position
 		reset(pm);
 		pm->stallCnt = 0;
-		pm->shared->state = ST_STALL;
+		pm->shared->state = REG_STALL;
 	}
 	else
-	    pm->shared->state = (pm->curHold ? ST_HOLD : ST_IDLE);
+	    pm->shared->state = (pm->curHold ? REG_HOLD : REG_IDLE);
 }
 
 /**
@@ -867,45 +849,45 @@ static void calcPower(MOTOR *pm, SLONG error, SLONG P, SLONG I, SLONG D, SLONG o
 
 void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3, int v1, int v2, int a1, int a3, int sl, int st, int startTime, UBYTE hold)
 {
-    int t = pm->TimeCnt;
-	//printk("Start move\n");
-    pm->mT1 = t1;
-    pm->mT2 = t2;
-    pm->mT3 = t3;
-    pm->mV1 = v1;
-    pm->mV2 = v2;
-    pm->mA1 = a1;
-    pm->mA3 = a3;
-    pm->stallLimit = intToFix(sl);
-    pm->stallTime = st/SOFT_TIMER_MS;
-    pm->curHold = hold;
-	pm->baseTime = t;
-	// are we adjusting a current move?
-	if (startTime != 0)
-	    pm->baseTime -= (t - startTime);
-	else
-	{
-	    // no so we can reset things to ditch any accumulated error
-	    int adjust = pm->curCnt;
-	    pm->baseCnt += FixRound(adjust);
-	    pm->shared->baseCnt = pm->baseCnt;
-	    pm->curCnt = 0;
-	    c1 -= adjust;
-	    c2 -= adjust;
-	    c3 -= adjust;
-	}
-    pm->mC1 = c1;
-    pm->mC2 = c2;
-    pm->mC3 = c3;
-    pm->moving = ((pm->mV1 != 0) || (pm->mV2 != 0));
-    if (pm->moving)
-        pm->shared->state = ST_START;
-    else
-        pm->shared->state = (hold ? ST_HOLD : ST_IDLE);
-	//printk("Start move %d t1 %d t2 %d t3 %d pos %d\n", pm->moving, pm->mT1, pm->mT2, pm->mT3, FixRound(pm->curCnt));
-	//printk("C2 %d C3 %d V1 %d V2 %d hold %d\n", FixRound(pm->mC2), FixRound(pm->mC3), FixRound(pm->mV1), FixRound(pm->mV2), pm->curHold);
-	pm->State = UNLIMITED_REG;
-	pm->shared->serial++;
+  int t = pm->TimeCnt;
+//printk("Start move\n");
+  pm->mT1 = t1;
+  pm->mT2 = t2;
+  pm->mT3 = t3;
+  pm->mV1 = v1;
+  pm->mV2 = v2;
+  pm->mA1 = a1;
+  pm->mA3 = a3;
+  pm->stallLimit = intToFix(sl);
+  pm->stallTime = st/SOFT_TIMER_MS;
+  pm->curHold = hold;
+  pm->baseTime = t;
+  // are we adjusting a current move?
+  if (startTime != 0)
+    pm->baseTime -= (t - startTime);
+  else
+  {
+      // no so we can reset things to ditch any accumulated error
+    int adjust = pm->curCnt;
+    pm->baseCnt += FixRound(adjust);
+    pm->shared->baseCnt = pm->baseCnt;
+    pm->curCnt = 0;
+    c1 -= adjust;
+    c2 -= adjust;
+    c3 -= adjust;
+  }
+  pm->mC1 = c1;
+  pm->mC2 = c2;
+  pm->mC3 = c3;
+  pm->moving = ((pm->mV1 != 0) || (pm->mV2 != 0));
+  if (pm->moving)
+      pm->shared->state = REG_START;
+  else
+      pm->shared->state = (hold ? REG_HOLD : REG_IDLE);
+//printk("Start move %d t1 %d t2 %d t3 %d pos %d\n", pm->moving, pm->mT1, pm->mT2, pm->mT3, FixRound(pm->curCnt));
+//printk("C2 %d C3 %d V1 %d V2 %d hold %d\n", FixRound(pm->mC2), FixRound(pm->mC3), FixRound(pm->mV1), FixRound(pm->mV2), pm->curHold);
+  pm->State = STATE_REG;
+  pm->shared->serial++;
 }
 
 /**
@@ -927,7 +909,7 @@ void regulateMotor2(MOTOR *pm)
 			pm->curVelocity = (pm->mV1 + (SLONG)((long long)pm->mA1 * elapsed / (1024)));
 			pm->curCnt = pm->mC1 + ((SLONG)((long long)(pm->mV1 + pm->curVelocity) * elapsed / (2 * 1024)));
 			error = pm->curCnt - pm->tachoCnt;
-			pm->shared->state = ST_ACCEL;
+			pm->shared->state = REG_ACCEL;
 			//error = intToFix(FixRound(pm->curCnt) - pm->TachoCnt);
 			//printk("e %d tc %d\n", error, pm->TachoCnt);
 			//printk("rm 2");
@@ -940,7 +922,7 @@ void regulateMotor2(MOTOR *pm)
             //pm->curCnt = (pm->mC2 + (SLONG)((long long)pm->curVelocity * (elapsed - (long long)pm->mT1) / 1024));
             pm->curCnt = (pm->mC2 + (SLONG)((long long)pm->curVelocity * (elapsed - (long long)pm->mT1) / 1024));
             error = pm->curCnt - pm->tachoCnt;
-            pm->shared->state = ST_MOVE;
+            pm->shared->state = REG_MOVE;
 			//error = intToFix(FixRound(pm->curCnt) - pm->TachoCnt);
 			// Check to see if the move is complete
 			//printk("rm 3");
@@ -952,7 +934,7 @@ void regulateMotor2(MOTOR *pm)
 			pm->curVelocity = pm->mV2 + (SLONG)((long long)pm->mA3 * (elapsed-pm->mT2) / 1024);
 			pm->curCnt = pm->mC3 + ((SLONG)((long long)(pm->mV2 + pm->curVelocity) * (elapsed - pm->mT2) / (2 * 1024)));
 			error = pm->curCnt - pm->tachoCnt;
-            pm->shared->state = ST_DECEL;
+      pm->shared->state = REG_DECEL;
 		}
 		else
 		{
@@ -960,6 +942,7 @@ void regulateMotor2(MOTOR *pm)
 			if (((FixAbs(error) < STOP_LIMIT && elapsed > pm->mT3 + 100) || elapsed > pm->mT3 + 500))
 			{
 				endMove(pm, FALSE);
+				pm->curCnt = INT_TO_FIX(FixRound(pm->curCnt));
 			}
 
 		}
@@ -1040,32 +1023,15 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
     {
       switch(Motor[No].State)
       {
-        case UNLIMITED_UNREG:
+        case STATE_UNREG:
+        case STATE_BRAKE:
+        case STATE_FLOAT:
+        case STATE_IDLE:
         break;
 
-        case UNLIMITED_REG:
+        case STATE_REG:
         	regulateMotor2(&Motor[No]);
         	break;
-        case LIMITED_REG_STEPUP:
-        case LIMITED_REG_STEPCONST:
-        case LIMITED_REG_STEPDOWN:
-        case LIMITED_UNREG_STEPUP:
-        case LIMITED_UNREG_STEPDOWN:
-        case LIMITED_STEP_SYNC:
-        case SYNCED_SLAVE:
-        case LIMITED_DIFF_TURN_SYNC:
-        case RAMP_DOWN_SYNC:
-        case STOP_MOTOR:
-        	break;
-        case BRAKED:
-        {
-        }
-        break;
-
-        case IDLE:
-        { /* Intentionally left empty */
-        }
-        break;
         default:
         { /* Intentionally left empty */
         }
@@ -1156,7 +1122,7 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
 
           Motor[Tmp].Power       = 0;
 
-          Motor[Tmp].State        = IDLE;
+          Motor[Tmp].State        = STATE_IDLE;
           Motor[Tmp].moving = FALSE;
           SetCoast(Tmp);
 
@@ -1166,15 +1132,12 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
       }
       break;
 
-      case opPROGRAM_START:
-      break;
-
       case opOUTPUT_SET_TYPE:
       {
         UBYTE Tmp = Buf[1];
         Motor[Tmp].Mutex  =  TRUE;
         SETMotorType(Tmp, Buf[2]);             //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
-        SetCoast(Tmp);
+        StopAndFloatMotor(Tmp);
         // All counts are reset when motor type changes
         Motor[Tmp].TachoCnt = 0;
         Motor[Tmp].curCnt      =  0;
@@ -1182,7 +1145,7 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
         pMotor[Tmp].tachoCnt  =  0;
         pMotor[Tmp].curVelocity = 0;
         pMotor[Tmp].curCnt = 0;
-        pMotor[Tmp].state = ST_IDLE;
+        pMotor[Tmp].state = REG_IDLE;
         Motor[Tmp].TimeCnt       =  0;
         Motor[Tmp].moveP = getVal(Buf, 3);
         Motor[Tmp].moveI = getVal(Buf, 7);
@@ -1201,25 +1164,9 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
         Motor[Tmp].err1 = 0;
         Motor[Tmp].err2 = 0;
         reset(&Motor[Tmp]);
-        Motor[Tmp].State  =  IDLE;
+        Motor[Tmp].State  =  STATE_IDLE;
         Motor[Tmp].Mutex         =  FALSE;
         Len = 35;
-      }
-      break;
-
-      case opOUTPUT_RESET:
-      {
-        UBYTE Tmp = Buf[1];
-
-
-        Motor[Tmp].Mutex         =  TRUE;
-        Motor[Tmp].TachoCnt      =  0;
-        pMotor[Tmp].tachoCnt     =  0;
-        Motor[Tmp].TimeCnt       =  0;
-        reset(&Motor[Tmp]);
-        Motor[Tmp].Mutex         =  FALSE;
-        Len = 2;
-
       }
       break;
 
@@ -1242,13 +1189,15 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
 
         if (Buf[2])
         {
+          Motor[Tmp].State =  STATE_BRAKE;
           StopAndBrakeMotor(Tmp);
         }
         else
         {
+          Motor[Tmp].State =  STATE_FLOAT;
           StopAndFloatMotor(Tmp);
         }
-        Motor[Tmp].State =  BRAKE;
+        reset(&Motor[Tmp]);
         Motor[Tmp].Mutex = FALSE;
         Len = 3;
       }
@@ -1269,6 +1218,7 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
           Motor[Tmp].Power  = power;
           SetPower(Tmp, power, 0);
         }
+        Motor[Tmp].State =  STATE_UNREG;
         Motor[Tmp].Mutex = FALSE;
         Len = 3;
       }
@@ -1415,7 +1365,7 @@ static int Device1Init(void)
       memset(&Motor[Tmp], 0, sizeof(MOTOR));
 
       Motor[Tmp].Type         =  TYPE_NONE;
-      Motor[Tmp].State        =  IDLE;
+      Motor[Tmp].State        =  STATE_IDLE;
       Motor[Tmp].Mutex        =  FALSE;
       Motor[Tmp].no           =  Tmp;
 
