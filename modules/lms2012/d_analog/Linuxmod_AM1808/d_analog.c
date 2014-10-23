@@ -716,6 +716,7 @@ static    void ModuleExit(void);
 #include  <linux/module.h>
 #include  <linux/miscdevice.h>
 #include  <asm/uaccess.h>
+#include  <linux/delay.h>
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("The LEGO Group");
@@ -1383,7 +1384,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
   UWORD   *pData;
   UWORD   Data;
   UWORD   Input;
-
+UBYTE oldColor = Color;
   // restart timer
   hrtimer_forward_now(pTimer,NextTime);
 
@@ -1570,7 +1571,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
     }
     NxtcolorLatchedCmd[InputPoint2]  =  NxtcolorCmd[InputPoint2];
   }
-
+  if (Color != oldColor) printk("Color change %x\n", Color);
   return (HRTIMER_RESTART);
 }
 
@@ -1694,7 +1695,7 @@ INPORT    InputPortDefault =
 {
   0,
   0,
-  DCM_INIT,
+  DCM_DISABLED,
   -1,
   0,
   0
@@ -1708,7 +1709,7 @@ OUTPORT   OutputPortDefault =
   0,
   0,
   0,
-  DCM_INIT,
+  DCM_DISABLED,
   -1,
   0,
   0,
@@ -2322,253 +2323,228 @@ static    UWORD Device3StateTimer;
 
 #ifndef DISABLE_OLD_COLOR
 
-static    struct hrtimer NxtColorTimer;
-static    ktime_t        NxtColorTime;
-#define   NXTCOLOR_TIMER_RESOLUTION      200              // [uS]
-
-
-
-
-
-
 #define   NXTCOLOR_BYTES            (12 * 4 + 3 * 2)
-#define   NXTCOLOR_BITS             (NXTCOLOR_BYTES * 8)
-
-static    UBYTE   NxtColorCmd[INPUTS];
-static    UBYTE   NxtColorByte[INPUTS];
-static    UBYTE   NxtColorTx[INPUTS];
-static    UBYTE   NxtColorClkHigh[INPUTS];
-
-static    UBYTE   NxtColorState[INPUTS]     = { 0,0,0,0 };
-static    UBYTE   NxtColorBytePnt[INPUTS];
-static    UBYTE   NxtColorByteCnt[INPUTS];
-static    UBYTE   NxtColorBitCnt[INPUTS];
 static    UBYTE   NxtColorBuffer[INPUTS][NXTCOLOR_BYTES];
+#define   CLOCK   INPUT_PORT_PIN5
+#define   DATA    INPUT_PORT_PIN6
 
-static    UWORD   NxtColorInitTimer[INPUTS];
-static    UBYTE   NxtColorInitCnt[INPUTS];
-
-static    UBYTE   NxtColorInitInUse;
-
-
-
-static enum hrtimer_restart NxtColorCommIntr(struct hrtimer *pTimer)
+/**
+ * Set the clock pin to the specified value
+ * @param val the new value(0/1) for the pin.
+ */
+static void setClock(int Port, int val)
 {
-  UBYTE   Port;
-
-  hrtimer_forward_now(pTimer,NxtColorTime);
-
-  for (Port = 0;Port < NO_OF_INPUT_PORTS;Port++)
-  { // look at one port at a time
-
-    if (NxtColorState[Port])
-    {
-      switch (NxtColorState[Port])
-      {
-        case 1 :
-        {
-          PINFloat(Port,INPUT_PORT_PIN5)
-          NxtColorState[Port]++;
-        }
-        break;
-
-        case 2 :
-        {
-          if (PINRead(Port,INPUT_PORT_PIN5))
-          {
-            if (NxtColorInitCnt[Port] == 0)
-            {
-              PINHigh(Port,INPUT_PORT_PIN5);
-              NxtColorState[Port]++;
-            }
-            else
-            {
-              NxtColorInitTimer[Port]  =  0;
-              NxtColorState[Port]     +=  2;
-            }
-          }
-          else
-          {
-            PINHigh(Port,INPUT_PORT_PIN5);
-            NxtColorState[Port]++;
-          }
-        }
-        break;
-
-        case 3 :
-        {
-          PINLow(Port,INPUT_PORT_PIN5);
-          if (++NxtColorInitCnt[Port] >= 2)
-          {
-            NxtColorState[Port]++;
-          }
-          else
-          {
-            NxtColorState[Port]  =  1;
-          }
-        }
-        break;
-
-        case 4 :
-        {
-          PINLow(Port,INPUT_PORT_PIN5);
-          if (++NxtColorInitTimer[Port] >= ((DCM_NXT_COLOR_INIT_DELAY * 1000) / NXTCOLOR_TIMER_RESOLUTION))
-          {
-            NxtColorState[Port]++;
-          }
-        }
-        break;
-
-        case 5 :
-        {
-          NxtColorBuffer[Port][0]   =  NxtColorCmd[Port];
-          NxtColorByteCnt[Port]     =  1;
-          NxtColorBytePnt[Port]     =  0;
-          NxtColorTx[Port]          =  1;
-          NxtColorState[Port]++;
-        }
-        break;
-
-        case 6 :
-        {
-          if ((NxtColorBitCnt[Port] == 0)  && (NxtColorByteCnt[Port] == 0))
-          {
-            NxtColorByteCnt[Port]     =  NXTCOLOR_BYTES;
-            NxtColorBytePnt[Port]     =  0;
-            NxtColorTx[Port]          =  0;
-            NxtColorState[Port]++;
-          }
-        }
-        break;
-
-        case 7 :
-        {
-          if ((NxtColorBitCnt[Port] == 0)  && (NxtColorByteCnt[Port] == 0))
-          {
-            NxtColorState[Port]++;
-          }
-        }
-        break;
-
-        default :
-        {
-          NxtColorState[Port]  =  0;
-        }
-        break;
-
-      }
-
-      if (NxtColorBitCnt[Port])
-      {
-        if (!NxtColorClkHigh[Port])
-        {
-          if (NxtColorTx[Port])
-          {
-            if (NxtColorByte[Port] & 1)
-            {
-              PINHigh(Port,INPUT_PORT_PIN6);
-            }
-            else
-            {
-              PINLow(Port,INPUT_PORT_PIN6);
-            }
-            NxtColorByte[Port] >>= 1;
-          }
-          else
-          {
-            PINFloat(Port,INPUT_PORT_PIN6);
-          }
-          PINHigh(Port,INPUT_PORT_PIN5);
-          NxtColorClkHigh[Port]  =  1;
-        }
-        else
-        {
-
-          NxtColorBitCnt[Port]--;
-          if (!NxtColorTx[Port])
-          {
-            NxtColorByte[Port] >>= 1;
-            if (PINRead(Port,INPUT_PORT_PIN6))
-            {
-              NxtColorByte[Port] |=  0x80;
-            }
-            else
-            {
-              NxtColorByte[Port] &= ~0x80;
-            }
-            if (!NxtColorBitCnt[Port])
-            {
-              NxtColorBuffer[Port][NxtColorBytePnt[Port]]  =  NxtColorByte[Port];
-              NxtColorBytePnt[Port]++;
-            }
-          }
-          PINLow(Port,INPUT_PORT_PIN5);
-          NxtColorClkHigh[Port]  =  0;
-        }
-      }
-      else
-      {
-        if (NxtColorByteCnt[Port])
-        {
-          if (NxtColorTx[Port])
-          {
-            NxtColorByte[Port]  =  NxtColorBuffer[Port][NxtColorBytePnt[Port]];
-            NxtColorBytePnt[Port]++;
-          }
-          NxtColorBitCnt[Port]  =  8;
-          NxtColorByteCnt[Port]--;
-        }
-      }
-    }
-  }
-
-  return (HRTIMER_RESTART);
+  if (val)
+    PINHigh(Port,CLOCK)
+  else
+    PINLow(Port,CLOCK)
 }
+
+/**
+ * Set the data pin to the specified value
+ * @param val new value(0/1) for the pin.
+ */
+static void setData(int Port, int val)
+{
+  if (val)
+    PINHigh(Port,DATA)
+  else
+    PINLow(Port,DATA)
+}
+
+/**
+ * get the current digital value from the data pin.
+ * @return current pin value
+ */
+static int getData(int Port)
+{
+    return PINRead(Port,DATA) != 0;
+}
+
+
+
+/**
+ * perform a reset of the device.
+ */
+static void resetSensor(int Port)
+{
+    // Set both ports to 1
+    setClock(Port, 1);
+    udelay(20);
+    setData(Port, 1);
+    mdelay(1);
+    // Take clock down
+    setClock(Port, 0);
+    mdelay(1);
+    // Raise it
+    setClock(Port, 1);
+    mdelay(1);
+    // Take clock down for 100ms
+    setClock(Port, 0);
+    msleep(100);
+}
+
+/**
+ * Send the new operating mode to the sensor.
+ * The value is sent to the sensor by using the clock pin to clock a series
+ * of 8 bits out to the device.
+ * @param mode
+ */
+static void sendMode(int Port, int mode)
+{
+    int i;
+    printk("Set mode %x\n", mode);
+    for (i = 0; i < 8; i++)
+    {
+        // Set the data
+        setData(Port, mode & 1);
+        udelay(10);
+        // Raise clock
+        setClock(Port, 1);
+        udelay(30);
+        // Drop the clock
+        setClock(Port, 0);
+        mode >>= 1;
+        udelay(30);
+    }
+}
+
+/**
+ * Read a data byte from the sensor.
+ * The data is read by reading the digital value of the data pin while
+ * using the clock pin to request each of the 8 bits.
+ * @return The read byte.
+ */
+static int readByte(int Port)
+{
+    int val = 0;
+    int i;
+    for (i = 0; i < 8; i++)
+    {
+        setClock(Port, 1);
+        udelay(40);
+        val >>= 1;
+        if (getData(Port))
+            val |= 0x80;
+        setClock(Port, 0);
+        udelay(40);
+    }
+    return val;
+}
+
+/**
+ * Incrementally calculate the CRC value of the read data.
+ * @param crc current crc
+ * @param val new value
+ * @return new crc
+ */
+static int calcCRC(int crc, int val)
+{
+  int i;
+    for (i = 0; i < 8; i++)
+    {
+        if (((val ^ crc) & 1) != 0)
+            crc = ((crc >> 1) ^ 0xa001);
+        else
+            crc >>= 1;
+        val >>= 1;
+    }
+    return crc & 0xffff;
+}
+
+/**
+ * Read the calibration data from the sensor.
+ * This consists of two tables. The first contains 3 rows of data with
+ * each row having 4 columns. The data is sent one row at a time. Each
+ * row contains a calibration constant for red/green/blue/blank readings.
+ * The second table contains 2 threshold values that are used (based on the
+ * background light reading) to select the row to use from the first table.
+ * Finally there is a CRC value which is used to ensure correct reading
+ * of the data.
+ * @return true if ok false if error
+ */
+static int readCalibration(int Port)
+{
+    int crcVal = 0x5aa5;
+    int crc;
+    int input;
+    int i;
+    UBYTE *pData = (UBYTE*)&((*pAnalog).NxtCol[Port]);
+    PINFloat(Port, DATA);
+    for (i = 0; i < NXTCOLOR_BYTES - 2; i++)
+    {
+        input = readByte(Port);
+        crcVal = calcCRC(crcVal, input);
+        pData[i] = input;
+    }
+    crc = (readByte(Port) << 8);
+    crc += readByte(Port);
+    crc &= 0xffff;
+    msleep(1);
+    /*
+    if (crc != crcVal)
+    {
+    LCD.clear();
+    for (int i = 0; i < 4; i++)
+        for(int j = 0; j < 3; j++)
+            LCD.drawString(Integer.toHexString(calData[j][i]), j*5, i);
+    LCD.drawString(Integer.toHexString(calLimits[0]), 0, 5);
+    LCD.drawString(Integer.toHexString(calLimits[1]), 8, 5);
+
+    LCD.drawString(Integer.toHexString(crc), 0, 6);
+    LCD.drawString(Integer.toHexString(crcVal), 8, 6);
+    Delay.msDelay(10000);
+    }*/
+    printk("crc calc %x val %x\n", crc, crcVal);
+    return crc == crcVal;
+}
+
+/**
+ * Initialize the sensor and set the operating mode.
+ * @param mode Operating mode.
+ * @return true if ok false if error.
+ */
+static int initSensor(int Port, int mode)
+{
+  int retryCnt = 3;
+  while (retryCnt-- > 0)
+  {
+    resetSensor(Port);
+    sendMode(Port, mode);
+    if (readCalibration(Port))
+      return 1;
+  }
+  return 0;
+}
+
+
 
 
 void      NxtColorCommStart(UBYTE Port,UBYTE Cmd)
 {
-  NxtColorState[Port]     =  1;
-  NxtColorInitCnt[Port]   =  0;
-  NxtColorBytePnt[Port]   =  0;
-  NxtColorByteCnt[Port]   =  0;
-  NxtColorBitCnt[Port]    =  0;
-  NxtColorCmd[Port]       =  Cmd;
+  printk("Start Cmd %x Latched %x\n", NxtcolorCmd[Port], NxtcolorLatchedCmd[Port]);
+  NxtcolorCmd[Port]       =  Cmd;
+  msleep(100);
+  printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
+  NxtColorActive[Port]       =  1;
+  printk("Start color port %d %x\n", Port, Cmd);
+  msleep(100);
+  printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
+  printk("active %x\n", Nxtcolor[Port]);
 
-  if (NxtColorInitInUse == 0)
-  {
-    NxtColorTime      =  ktime_set(0,NXTCOLOR_TIMER_RESOLUTION * 1000);
-    hrtimer_init(&NxtColorTimer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
-    NxtColorTimer.function  =  NxtColorCommIntr;
-    hrtimer_start(&NxtColorTimer,NxtColorTime,HRTIMER_MODE_REL);
-  }
-  NxtColorInitInUse |=  (1 << Port);
 }
 
-
-UBYTE     NxtColorCommReady(UBYTE Port)
-{
-  UBYTE   Result = 0;
-
-  if (NxtColorState[Port] == 0)
-  {
-    Result  =  1;
-  }
-
-  return (Result);
-}
 
 
 void      NxtColorCommStop(UBYTE Port)
 {
-
-  NxtColorInitInUse &= ~(1 << Port);
-
-  if (NxtColorInitInUse == 0)
-  {
-    hrtimer_cancel(&NxtColorTimer);
-  }
-  NxtColorState[Port]     =  0;
+  printk("active %x\n", Nxtcolor[Port]);
+  printk("Stop Cmd %x Latched %x\n", NxtcolorCmd[Port], NxtcolorLatchedCmd[Port]);
+  NxtColorActive[Port]       =  0;
+  NxtcolorCmd[Port] = 0;
+  msleep(100);
+  printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
+  printk("active %x\n", Nxtcolor[Port]);
 }
 
 
@@ -2580,9 +2556,6 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
   UBYTE   Port;
   UBYTE   Event;
   UWORD   Tmp;
-#ifndef DISABLE_OLD_COLOR
-  UBYTE   *pData;
-#endif
 
   hrtimer_forward_now(pTimer,Device3Time);
 
@@ -2626,8 +2599,8 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
           { // set input port inactive
 
 #ifndef DISABLE_OLD_COLOR
-            NxtColorActive[Port]       =  0;
-            NxtColorCommStop(Port);
+            //NxtColorActive[Port]       =  0;
+            //NxtColorCommStop(Port);
 #endif
             InputPortFloat(Port);
             (*pAnalog).InDcm[Port]     =  TYPE_NONE;
@@ -2851,64 +2824,6 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
             }
           }
           break;
-
-#ifndef DISABLE_OLD_COLOR
-
-          case DCM_NXT_COLOR_INIT :
-          {
-            NxtcolorCmd[Port]           =  0;
-            NxtColorCommStop(Port);
-
-            InputPort[Port].Timer       =  0;
-            InputPort[Port].State       =  DCM_NXT_COLOR_WAIT;
-            printk("c starting\n");
-          }
-          break;
-
-          case DCM_NXT_COLOR_WAIT :
-          {
-            if (NxtcolorCmd[Port] == NxtcolorLatchedCmd[Port])
-            {
-              NxtColorCommStart(Port,InputPort[Port].Cmd);
-              InputPort[Port].State       =  DCM_NXT_COLOR_BUSY;
-              printk("Start\n");
-            }
-          }
-          break;
-
-          case DCM_NXT_COLOR_BUSY :
-          {
-            if (NxtColorCommReady(Port))
-            {
-              NxtcolorCmd[Port]           =  InputPort[Port].Cmd;
-              InputPort[Port].Timer       =  0;
-              InputPort[Port].State       =  DCM_DISABLED;
-
-              pData   =  (UBYTE*)&((*pAnalog).NxtCol[Port]);
-
-              for (Tmp = 0;Tmp < NXTCOLOR_BYTES;Tmp++)
-              {
-                *pData  =  NxtColorBuffer[Port][Tmp];
-                pData++;
-              }
-//printk("read data\n");
-              NxtColorCommStop(Port);
-
-              NxtColorActive[Port]  =  1;
-            }
-            if (++(InputPort[Port].Timer) > (DCM_NXT_COLOR_TIMEOUT / DCM_TIMER_RESOLUTION))
-            {
-#ifdef DEBUG
-              printk("i ! %d NXT Color sensor timeout\n",Port);
-#endif
-              InputPort[Port].Timer       =  0;
-              InputPort[Port].State       =  DCM_DISABLED;
-              NxtColorCommStop(Port);
-            }
-          }
-          break;
-
-#endif
 
           case DCM_CONNECTED_WAITING_FOR_PIN2_HIGH :
           {
@@ -3378,16 +3293,14 @@ static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,lo
           // no break - fall through
         case 'f' :
         { // float
-          int Pin;
 #ifndef DISABLE_OLD_COLOR
           if (NxtColorActive[Port])
           {
-            NxtColorActive[Port]       =  0;
             NxtColorCommStop(Port);
-            InputPort[Port].State = DCM_DISABLED;
           }
 #endif
           printk("float\n");
+          /*
           for (Pin = 0;Pin < INPUT_PORT_PINS;Pin++)
           {
             if (InputPortPin[Port][Pin].Pin >= 0)
@@ -3395,6 +3308,7 @@ static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,lo
               SetGpio(InputPortPin[Port][Pin].Pin);
             }
           }
+          */
           InputPortFloat(Port);
         }
         break;
@@ -3432,10 +3346,16 @@ static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,lo
               if ((Char >= 0x0D) && (Char <= 0x11))
               { // NXT color sensor setup
 printk("set color\n");
-                InputPort[Port].Cmd    =  Char;
-                InputPort[Port].Timer  =  0;
-                InputPort[Port].State  =  DCM_NXT_COLOR_INIT;
-
+                if (NxtColorActive[Port])
+                {
+                  NxtColorCommStop(Port);
+                }
+                if (initSensor(Port, Char))
+                {
+                  NxtColorCommStart(Port, Char);
+                }
+                else
+                  Lng = -1;
               }
             }
 #endif
