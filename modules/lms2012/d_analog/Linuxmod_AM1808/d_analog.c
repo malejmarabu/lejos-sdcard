@@ -2758,7 +2758,7 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
                 (*pAnalog).InDcm[Port]      =  TYPE_NXT_COLOR;
 #ifndef DISABLE_OLD_COLOR
                 (*pAnalog).InConn[Port]     =  CONN_NXT_COLOR;
-                InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
+                //InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
 #else
                 (*pAnalog).InConn[Port]     =  CONN_NXT_DUMB;
 #endif
@@ -2795,7 +2795,7 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
                   (*pAnalog).InDcm[Port]      =  TYPE_NXT_COLOR;
 #ifndef DISABLE_OLD_COLOR
                   (*pAnalog).InConn[Port]     =  CONN_NXT_COLOR;
-                  InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
+                  //InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
 #else
                   (*pAnalog).InConn[Port]     =  CONN_NXT_DUMB;
 #endif
@@ -2861,6 +2861,7 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
 
             InputPort[Port].Timer       =  0;
             InputPort[Port].State       =  DCM_NXT_COLOR_WAIT;
+            printk("c starting\n");
           }
           break;
 
@@ -2870,6 +2871,7 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
             {
               NxtColorCommStart(Port,InputPort[Port].Cmd);
               InputPort[Port].State       =  DCM_NXT_COLOR_BUSY;
+              printk("Start\n");
             }
           }
           break;
@@ -2880,7 +2882,7 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
             {
               NxtcolorCmd[Port]           =  InputPort[Port].Cmd;
               InputPort[Port].Timer       =  0;
-              InputPort[Port].State       =  DCM_CONNECTED_WAITING_FOR_PIN2_HIGH;
+              InputPort[Port].State       =  DCM_DISABLED;
 
               pData   =  (UBYTE*)&((*pAnalog).NxtCol[Port]);
 
@@ -2889,7 +2891,7 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
                 *pData  =  NxtColorBuffer[Port][Tmp];
                 pData++;
               }
-
+//printk("read data\n");
               NxtColorCommStop(Port);
 
               NxtColorActive[Port]  =  1;
@@ -2900,7 +2902,7 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
               printk("i ! %d NXT Color sensor timeout\n",Port);
 #endif
               InputPort[Port].Timer       =  0;
-              InputPort[Port].State       =  DCM_CONNECTED_WAITING_FOR_PIN2_HIGH;
+              InputPort[Port].State       =  DCM_DISABLED;
               NxtColorCommStop(Port);
             }
           }
@@ -3334,15 +3336,15 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
 
 static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
 {
-  char    Buf[INPUTS + 1];
+  char    Buf[INPUTS+OUTPUTS + 1];
   UBYTE   Port;
   UBYTE   Char;
   int     Lng     = 0;
 
-  if (Count >= INPUTS)
+  if (Count >= INPUTS+OUTPUTS)
   {
     Lng  =  Count;
-    copy_from_user(Buf,Buffer,INPUTS);
+    copy_from_user(Buf,Buffer,INPUTS+OUTPUTS);
 
     for (Port = 0;Port < NO_OF_INPUT_PORTS;Port++)
     {
@@ -3368,9 +3370,32 @@ static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,lo
         }
         break;
 
+        case 'd' :
+        { // disconnect
+          InputPort[Port].State = DCM_DISABLED;
+          InputPort[Port].Connected = 0;
+        }
+          // no break - fall through
         case 'f' :
         { // float
-         InputPortFloat(Port);
+          int Pin;
+#ifndef DISABLE_OLD_COLOR
+          if (NxtColorActive[Port])
+          {
+            NxtColorActive[Port]       =  0;
+            NxtColorCommStop(Port);
+            InputPort[Port].State = DCM_DISABLED;
+          }
+#endif
+          printk("float\n");
+          for (Pin = 0;Pin < INPUT_PORT_PINS;Pin++)
+          {
+            if (InputPortPin[Port][Pin].Pin >= 0)
+            {
+              SetGpio(InputPortPin[Port][Pin].Pin);
+            }
+          }
+          InputPortFloat(Port);
         }
         break;
 
@@ -3406,7 +3431,7 @@ static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,lo
             {
               if ((Char >= 0x0D) && (Char <= 0x11))
               { // NXT color sensor setup
-
+printk("set color\n");
                 InputPort[Port].Cmd    =  Char;
                 InputPort[Port].Timer  =  0;
                 InputPort[Port].State  =  DCM_NXT_COLOR_INIT;
@@ -3417,6 +3442,38 @@ static ssize_t Device3Write(struct file *File,const char *Buffer,size_t Count,lo
           }
         }
         break;
+
+      }
+    }
+    for (Port = 0;Port < NO_OF_OUTPUT_PORTS;Port++)
+    {
+      Char  =  Buf[INPUTS+Port];
+      switch (Char)
+      {
+        case '-' :
+        { // do nothing
+        }
+        break;
+
+        case 'a' :
+        { // automatic mode, start detection
+          OutputPort[Port].Connected = 0;
+          OutputPort[Port].State = DCM_INIT;
+        }
+        break;
+
+        case 'c' :
+        { // Force connection
+          OutputPort[Port].State = DCM_DISABLED;
+          OutputPort[Port].Connected = 1;
+        }
+        break;
+
+        case 'd' :
+        { // disconnect
+          OutputPort[Port].State = DCM_DISABLED;
+          OutputPort[Port].Connected = 1;
+        }
 
       }
     }
