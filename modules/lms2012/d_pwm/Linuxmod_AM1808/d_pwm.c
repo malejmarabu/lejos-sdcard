@@ -463,32 +463,32 @@ INPIN     *pOutputPortPin[] =
 /*
  * Variables
  */
-static    ULONG   *GPIO;
-static    ULONG   *SYSCFG0;
-static    ULONG   *SYSCFG1;
-static    ULONG   *PLLC1;
-static    ULONG   *PSC1;
-static    UWORD   *eHRPWM1;
-static    UWORD   *eCAP0;
-static    UWORD   *eCAP1;
-static    ULONG   *TIMER64P3;
-static    UWORD   Locked;
+static ULONG *GPIO;
+static ULONG *SYSCFG0;
+static ULONG *SYSCFG1;
+static ULONG *PLLC1;
+static ULONG *PSC1;
+static UWORD *eHRPWM1;
+static UWORD *eCAP0;
+static UWORD *eCAP1;
+static ULONG *TIMER64P3;
+static UWORD Locked;
 
-static    MOTOR   Motor[NO_OF_OUTPUT_PORTS];
+static MOTOR Motor[NO_OF_OUTPUT_PORTS];
 
-static    void    (*SetDuty[NO_OF_OUTPUT_PORTS])(ULONG)  = {SetDutyMA,SetDutyMB,SetDutyMC,SetDutyMD};
+static void (*SetDuty[NO_OF_OUTPUT_PORTS])(ULONG) =
+{
+    SetDutyMA,SetDutyMB,SetDutyMC,SetDutyMD
+};
 
-static    UBYTE           ReadyStatus = 0;
-static    UBYTE           TestStatus  = 0;
+static UBYTE ReadyStatus = 0;
+static UBYTE TestStatus = 0;
 
-static    MOTORSHARED     MotorData[NO_OF_OUTPUT_PORTS];
-static    MOTORSHARED     *pMotor = MotorData;
+static MOTORSHARED MotorData[NO_OF_OUTPUT_PORTS];
+static MOTORSHARED *pMotor = MotorData;
 
-
-
-static    struct hrtimer  Device1Timer;
-static    ktime_t         Device1Time;
-
+static struct hrtimer Device1Timer;
+static ktime_t Device1Time;
 
 /*! \page PwmModule
  *
@@ -508,8 +508,6 @@ static    ktime_t         Device1Time;
  *  Medium motor reaction time is much faster than large motor due to smaller motor
  *  and smaller gearbox
  */
-
-
 
 /*
  * Macros
@@ -542,9 +540,7 @@ static    ktime_t         Device1Time;
                                           Motor[Port].Type = NewType;\
                                       }
 
-
 #define   FREERunning24bittimer         ((ULONG)((((ULONG*)(TIMER64P3))[TIM34])>>8))
-
 
 #define   OutputFloat(port,pin)         {\
                                           (*pOutputPortPin[Hw][(port * OUTPUT_PORT_PINS) + pin].pGpio).dir |=  pOutputPortPin[Hw][(port * OUTPUT_PORT_PINS) + pin].Mask;\
@@ -561,7 +557,6 @@ static    ktime_t         Device1Time;
                                           (*pOutputPortPin[Hw][(port * OUTPUT_PORT_PINS) + pin].pGpio).clr_data  =  pOutputPortPin[Hw][(OUTPUT_PORT_PINS * port) + pin].Mask;\
                                           (*pOutputPortPin[Hw][(port * OUTPUT_PORT_PINS) + pin].pGpio).dir      &= ~pOutputPortPin[Hw][(OUTPUT_PORT_PINS * port) + pin].Mask;\
                                         }
-
 
 #define   EHRPWMClkDis                  {\
                                           eHRPWM1[TBCTL]  = (TB_UP | TB_DISABLE | TB_SHADOW | TB_SYNC_DISABLE | TB_HDIV1 | TB_DIV1 | TB_COUNT_FREEZE);\
@@ -631,36 +626,37 @@ static    ktime_t         Device1Time;
 
 static SLONG intToFix(SLONG i)
 {
-    return i*FIX_SCALE;
+  return i * FIX_SCALE;
 }
-
 
 static SLONG FixMult(SLONG a, SLONG b)
 {
-    return (a*b)/FIX_SCALE;
+  return (a * b) / FIX_SCALE;
 }
 
 static SLONG FixDiv(SLONG a, SLONG b)
 {
-    return (a*FIX_SCALE)/b;
+  return (a * FIX_SCALE) / b;
 }
 
 static SLONG FixRound(SLONG a)
 {
-    return (a >= 0 ?(a+(FIX_SCALE/2))/FIX_SCALE : (a-(FIX_SCALE/2))/FIX_SCALE);
+  return (
+      a >= 0 ?
+          (a + (FIX_SCALE / 2)) / FIX_SCALE : (a - (FIX_SCALE / 2)) / FIX_SCALE);
 }
 
 static SLONG FixAbs(SLONG i)
 {
-	return (i > 0 ? i : -i);
+  return (i > 0 ? i : -i);
 }
 #define INT_TO_FIX(i) (i*FIX_SCALE)
-static SLONG STOP_LIMIT = INT_TO_FIX(1)/2;
+static SLONG STOP_LIMIT = INT_TO_FIX(1) / 2;
 
-static SLONG F_SMOOTH1 = INT_TO_FIX(375)/1000;
-static SLONG F_SMOOTH2 = INT_TO_FIX(625)/1000;
-static SLONG S_SMOOTH1 = INT_TO_FIX(750)/1000;
-static SLONG S_SMOOTH2 = INT_TO_FIX(250)/1000;
+static SLONG F_SMOOTH1 = INT_TO_FIX(375) / 1000;
+static SLONG F_SMOOTH2 = INT_TO_FIX(625) / 1000;
+static SLONG S_SMOOTH1 = INT_TO_FIX(750) / 1000;
+static SLONG S_SMOOTH2 = INT_TO_FIX(250) / 1000;
 
 static SLONG MAX_POWER = INT_TO_FIX(100);
 #define NO_LIMIT 0x7fffffff
@@ -668,7 +664,7 @@ static SLONG MAX_POWER = INT_TO_FIX(100);
 /*
  * Functions
  */
-void      CheckSpeedPowerLimits(SBYTE *pCheckVal)
+void CheckSpeedPowerLimits(SBYTE *pCheckVal)
 {
   if (MAX_SPEED < *pCheckVal)
   {
@@ -680,110 +676,100 @@ void      CheckSpeedPowerLimits(SBYTE *pCheckVal)
   }
 }
 
-
-
-
-void      SetDirRwd(UBYTE Port)
+void SetDirRwd(UBYTE Port)
 {
-  OutputFloat(Port,DIR0);
-  OutputHigh(Port,DIR1);
+  OutputFloat(Port, DIR0);
+  OutputHigh(Port, DIR1);
 }
 
-void      SetDirFwd(UBYTE Port)
+void SetDirFwd(UBYTE Port)
 {
-  OutputHigh(Port,DIR0);
-  OutputFloat(Port,DIR1);
+  OutputHigh(Port, DIR0);
+  OutputFloat(Port, DIR1);
 }
 
-void      SetBrake(UBYTE Port)
+void SetBrake(UBYTE Port)
 {
-  OutputHigh(Port,DIR0);
-  OutputHigh(Port,DIR1);
+  OutputHigh(Port, DIR0);
+  OutputHigh(Port, DIR1);
 }
 
-void      SetCoast(UBYTE Port)
+void SetCoast(UBYTE Port)
 {
-  OutputLow(Port,DIR0);
-  OutputLow(Port,DIR1);
+  OutputLow(Port, DIR0);
+  OutputLow(Port, DIR1);
 }
 
-
-UWORD     GetTachoDir(UBYTE Port)
+UWORD GetTachoDir(UBYTE Port)
 {
-  return(OutputRead(Port,DIR));
+  return (OutputRead(Port, DIR));
 }
 
-
-UWORD     GetTachoInt(UBYTE Port)
+UWORD GetTachoInt(UBYTE Port)
 {
-  return(OutputRead(Port,INT));
+  return (OutputRead(Port, INT));
 }
 
-
-void      SetPower(UBYTE Port, SLONG Power, SLONG offset)
+void SetPower(UBYTE Port, SLONG Power, SLONG offset)
 {
   if (MAX_PWM_CNT < Power)
   {
-    Power             = MAX_PWM_CNT;
+    Power = MAX_PWM_CNT;
     Motor[Port].Power = Power;
   }
   if (-MAX_PWM_CNT > Power)
   {
-    Power             = -MAX_PWM_CNT;
+    Power = -MAX_PWM_CNT;
     Motor[Port].Power = Power;
   }
   if (0 != Power)
   {
     if (0 < Power)
     {
-	  SetDirFwd(Port);
+      SetDirFwd(Port);
     }
     else
     {
-	  SetDirRwd(Port);
-	  Power = 0 - Power;
+      SetDirRwd(Port);
+      Power = 0 - Power;
     }
-    Power = ((Power * (10000 - offset))/10000) + offset;
+    Power = ((Power * (10000 - offset)) / 10000) + offset;
   }
   SetDuty[Port](Power);
 }
 
-
-
-
-void      SetDutyMA(ULONG Duty)
+void SetDutyMA(ULONG Duty)
 {
-  eHRPWM1[CMPA] = (UWORD)Duty;
+  eHRPWM1[CMPA] = (UWORD) Duty;
 }
-void      SetDutyMB(ULONG Duty)
+void SetDutyMB(ULONG Duty)
 {
-  eHRPWM1[CMPB] = (UWORD)Duty;
+  eHRPWM1[CMPB] = (UWORD) Duty;
 }
-void      SetDutyMC(ULONG Duty)
+void SetDutyMC(ULONG Duty)
 {
-  eCAP1[CAP2]   = Duty;
+  eCAP1[CAP2] = Duty;
 }
-void      SetDutyMD(ULONG Duty)
+void SetDutyMD(ULONG Duty)
 {
-  eCAP0[CAP2]   = Duty;
+  eCAP0[CAP2] = Duty;
 }
 
-void      StopAndBrakeMotor(UBYTE MotorNo)
+void StopAndBrakeMotor(UBYTE MotorNo)
 {
-  ReadyStatus             &=  ~(0x01 << MotorNo);
-  TestStatus              &=  ~(0x01 << MotorNo);
-  Motor[MotorNo].Power     =  0;
+  ReadyStatus &= ~(0x01 << MotorNo);
+  TestStatus &= ~(0x01 << MotorNo);
+  Motor[MotorNo].Power = 0;
   Motor[MotorNo].moving = FALSE;
   SetPower(MotorNo, Motor[MotorNo].Power, 0);
   SetBrake(MotorNo);
 }
 
-
-void      StopAndFloatMotor(UBYTE MotorNo)
+void StopAndFloatMotor(UBYTE MotorNo)
 {
-  ReadyStatus             &=  ~(0x01 << MotorNo);
-  TestStatus              &=  ~(0x01 << MotorNo);
-  Motor[MotorNo].Power     =  0;
+  ReadyStatus &= ~(0x01 << MotorNo);
+  TestStatus &= ~(0x01 << MotorNo);
+  Motor[MotorNo].Power = 0;
   Motor[MotorNo].moving = FALSE;
   SetPower(MotorNo, Motor[MotorNo].Power, 0);
   SetCoast(MotorNo);
@@ -791,15 +777,14 @@ void      StopAndFloatMotor(UBYTE MotorNo)
 
 static void reset(MOTOR *pm)
 {
-	pm->baseCnt = pm->TachoCnt;
-	pm->shared->baseCnt = pm->baseCnt;
-	pm->tachoCnt = pm->curCnt = 0;
-	pm->curVelocity = 0;
-	pm->baseTime = pm->TimeCnt;
-	pm->moving = FALSE;
-	//printk("Reset\n");
+  pm->baseCnt = pm->TachoCnt;
+  pm->shared->baseCnt = pm->baseCnt;
+  pm->tachoCnt = pm->curCnt = 0;
+  pm->curVelocity = 0;
+  pm->baseTime = pm->TimeCnt;
+  pm->moving = FALSE;
+  //printk("Reset\n");
 }
-
 
 /**
  * The move has completed either by the motor stopping or by it stalling
@@ -807,18 +792,18 @@ static void reset(MOTOR *pm)
  */
 static void endMove(MOTOR *pm, UBYTE stalled)
 {
-	//printk("end %d pos %d base %d calc %d actual %d\n", stalled, pm->TachoCnt, pm->baseCnt, FixRound(pm->curCnt), pm->curCnt);
-	pm->moving = FALSE;
-	pm->curVelocity = 0;
-	if (stalled)
-	{
-		// stalled try and maintain current position
-		reset(pm);
-		pm->stallCnt = 0;
-		pm->shared->state = REG_STALL;
-	}
-	else
-	    pm->shared->state = (pm->curHold ? REG_HOLD : REG_IDLE);
+  //printk("end %d pos %d base %d calc %d actual %d\n", stalled, pm->TachoCnt, pm->baseCnt, FixRound(pm->curCnt), pm->curCnt);
+  pm->moving = FALSE;
+  pm->curVelocity = 0;
+  if (stalled)
+  {
+    // stalled try and maintain current position
+    reset(pm);
+    pm->stallCnt = 0;
+    pm->shared->state = REG_STALL;
+  }
+  else
+    pm->shared->state = (pm->curHold ? REG_HOLD : REG_IDLE);
 }
 
 /**
@@ -827,27 +812,30 @@ static void endMove(MOTOR *pm, UBYTE stalled)
  * control
  * @param error
  */
-static void calcPower(MOTOR *pm, SLONG error, SLONG P, SLONG I, SLONG D, SLONG offset)
+static void calcPower(MOTOR *pm, SLONG error, SLONG P, SLONG I, SLONG D,
+    SLONG offset)
 {
-	// use smoothing to reduce the noise in frequent tacho count readings
-	// New values
-    SLONG newPower, power;
-	pm->err1 = FixMult(pm->err1, F_SMOOTH1) + FixMult(error, F_SMOOTH2);  // fast smoothing
-	pm->err2 = FixMult(pm->err2, S_SMOOTH1) + FixMult(error, S_SMOOTH2); // slow smoothing
+  // use smoothing to reduce the noise in frequent tacho count readings
+  // New values
+  SLONG newPower, power;
+  pm->err1 = FixMult(pm->err1, F_SMOOTH1) + FixMult(error, F_SMOOTH2); // fast smoothing
+  pm->err2 = FixMult(pm->err2, S_SMOOTH1) + FixMult(error, S_SMOOTH2); // slow smoothing
 
-	newPower = pm->basePower + FixMult(P, pm->err1) + FixMult(D, (pm->err1 - pm->err2));
-	pm->basePower = pm->basePower + FixMult(I, (newPower - pm->basePower));
-    if (pm->basePower > MAX_POWER)
-        pm->basePower = MAX_POWER;
-    else if (pm->basePower < -MAX_POWER)
-        pm->basePower = -MAX_POWER;
-	power = (newPower > MAX_POWER ? MAX_POWER : newPower < -MAX_POWER ? -MAX_POWER : newPower);
-	power = FixRound(power*(SLONG)SPEED_PWMCNT_REL);
-	SetPower(pm->no, power, offset);
+  newPower = pm->basePower + FixMult(P, pm->err1)
+      + FixMult(D, (pm->err1 - pm->err2));
+  pm->basePower = pm->basePower + FixMult(I, (newPower - pm->basePower));
+  if (pm->basePower > MAX_POWER)
+    pm->basePower = MAX_POWER;
+  else if (pm->basePower < -MAX_POWER)
+    pm->basePower = -MAX_POWER;
+  power = (newPower > MAX_POWER ? MAX_POWER :
+           newPower < -MAX_POWER ? -MAX_POWER : newPower);
+  power = FixRound(power * (SLONG) SPEED_PWMCNT_REL);
+  SetPower(pm->no, power, offset);
 }
 
-
-void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3, int v1, int v2, int a1, int a3, int sl, int st, int startTime, UBYTE hold)
+void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3,
+    int v1, int v2, int a1, int a3, int sl, int st, int startTime, UBYTE hold)
 {
   int t = pm->TimeCnt;
 //printk("Start move\n");
@@ -859,7 +847,7 @@ void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3, int v1
   pm->mA1 = a1;
   pm->mA3 = a3;
   pm->stallLimit = intToFix(sl);
-  pm->stallTime = st/SOFT_TIMER_MS;
+  pm->stallTime = st / SOFT_TIMER_MS;
   pm->curHold = hold;
   pm->baseTime = t;
   // are we adjusting a current move?
@@ -867,7 +855,7 @@ void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3, int v1
     pm->baseTime -= (t - startTime);
   else
   {
-      // no so we can reset things to ditch any accumulated error
+    // no so we can reset things to ditch any accumulated error
     int adjust = pm->curCnt;
     pm->baseCnt += FixRound(adjust);
     pm->shared->baseCnt = pm->baseCnt;
@@ -881,9 +869,9 @@ void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3, int v1
   pm->mC3 = c3;
   pm->moving = ((pm->mV1 != 0) || (pm->mV2 != 0));
   if (pm->moving)
-      pm->shared->state = REG_START;
+    pm->shared->state = REG_START;
   else
-      pm->shared->state = (hold ? REG_HOLD : REG_IDLE);
+    pm->shared->state = (hold ? REG_HOLD : REG_IDLE);
 //printk("Start move %d t1 %d t2 %d t3 %d pos %d\n", pm->moving, pm->mT1, pm->mT2, pm->mT3, FixRound(pm->curCnt));
 //printk("C2 %d C3 %d V1 %d V2 %d hold %d\n", FixRound(pm->mC2), FixRound(pm->mC3), FixRound(pm->mV1), FixRound(pm->mV2), pm->curHold);
   pm->State = STATE_REG;
@@ -895,96 +883,105 @@ void startMove(MOTOR *pm, int t1, int t2, int t3, int c1, int c2, int c3, int v1
  */
 void regulateMotor2(MOTOR *pm)
 {
-	int error;
-	long long elapsed = pm->TimeCnt - pm->baseTime;
-	//printk("rm 1");
-	pm->tachoCnt = intToFix(pm->TachoCnt - pm->baseCnt);
-	if (pm->moving)
-	{
-		if (elapsed <= pm->mT1)
-		{
-			//printk("T1\n");
-			//printk("elap %d acc %d\n", (int) elapsed, pm->accTime);
-			// We are still accelerating, calculate new position
-			pm->curVelocity = (pm->mV1 + (SLONG)((long long)pm->mA1 * elapsed / (1024)));
-			pm->curCnt = pm->mC1 + ((SLONG)((long long)(pm->mV1 + pm->curVelocity) * elapsed / (2 * 1024)));
-			error = pm->curCnt - pm->tachoCnt;
-			pm->shared->state = REG_ACCEL;
-			//error = intToFix(FixRound(pm->curCnt) - pm->TachoCnt);
-			//printk("e %d tc %d\n", error, pm->TachoCnt);
-			//printk("rm 2");
-		}
-		else if (elapsed <= pm->mT2)
-		{
-			//pm->State = IDLE;
-			// no longer accelerating, calculate new position
-			pm->curVelocity = pm->mV2;
-            //pm->curCnt = (pm->mC2 + (SLONG)((long long)pm->curVelocity * (elapsed - (long long)pm->mT1) / 1024));
-            pm->curCnt = (pm->mC2 + (SLONG)((long long)pm->curVelocity * (elapsed - (long long)pm->mT1) / 1024));
-            error = pm->curCnt - pm->tachoCnt;
-            pm->shared->state = REG_MOVE;
-			//error = intToFix(FixRound(pm->curCnt) - pm->TachoCnt);
-			// Check to see if the move is complete
-			//printk("rm 3");
-			//printk("rm 4");
-		}
-		else if (elapsed <= pm->mT3)
-		{
-			//printk("CV %d CC %d\n", FixRound(pm->curVelocity), FixRound(pm->curCnt));
-			pm->curVelocity = pm->mV2 + (SLONG)((long long)pm->mA3 * (elapsed-pm->mT2) / 1024);
-			pm->curCnt = pm->mC3 + ((SLONG)((long long)(pm->mV2 + pm->curVelocity) * (elapsed - pm->mT2) / (2 * 1024)));
-			error = pm->curCnt - pm->tachoCnt;
+  int error;
+  long long elapsed = pm->TimeCnt - pm->baseTime;
+  //printk("rm 1");
+  pm->tachoCnt = intToFix(pm->TachoCnt - pm->baseCnt);
+  if (pm->moving)
+  {
+    if (elapsed <= pm->mT1)
+    {
+      //printk("T1\n");
+      //printk("elap %d acc %d\n", (int) elapsed, pm->accTime);
+      // We are still accelerating, calculate new position
+      pm->curVelocity = (pm->mV1
+          + (SLONG) ((long long) pm->mA1 * elapsed / (1024)));
+      pm->curCnt = pm->mC1
+          + ((SLONG) ((long long) (pm->mV1 + pm->curVelocity) * elapsed
+              / (2 * 1024)));
+      error = pm->curCnt - pm->tachoCnt;
+      pm->shared->state = REG_ACCEL;
+      //error = intToFix(FixRound(pm->curCnt) - pm->TachoCnt);
+      //printk("e %d tc %d\n", error, pm->TachoCnt);
+      //printk("rm 2");
+    }
+    else if (elapsed <= pm->mT2)
+    {
+      //pm->State = IDLE;
+      // no longer accelerating, calculate new position
+      pm->curVelocity = pm->mV2;
+      //pm->curCnt = (pm->mC2 + (SLONG)((long long)pm->curVelocity * (elapsed - (long long)pm->mT1) / 1024));
+      pm->curCnt = (pm->mC2
+          + (SLONG) ((long long) pm->curVelocity
+              * (elapsed - (long long) pm->mT1) / 1024));
+      error = pm->curCnt - pm->tachoCnt;
+      pm->shared->state = REG_MOVE;
+      //error = intToFix(FixRound(pm->curCnt) - pm->TachoCnt);
+      // Check to see if the move is complete
+      //printk("rm 3");
+      //printk("rm 4");
+    }
+    else if (elapsed <= pm->mT3)
+    {
+      //printk("CV %d CC %d\n", FixRound(pm->curVelocity), FixRound(pm->curCnt));
+      pm->curVelocity = pm->mV2
+          + (SLONG) ((long long) pm->mA3 * (elapsed - pm->mT2) / 1024);
+      pm->curCnt = pm->mC3
+          + ((SLONG) ((long long) (pm->mV2 + pm->curVelocity)
+              * (elapsed - pm->mT2) / (2 * 1024)));
+      error = pm->curCnt - pm->tachoCnt;
       pm->shared->state = REG_DECEL;
-		}
-		else
-		{
-			error = pm->curCnt - pm->tachoCnt;
-			if (((FixAbs(error) < STOP_LIMIT && elapsed > pm->mT3 + 100) || elapsed > pm->mT3 + 500))
-			{
-				endMove(pm, FALSE);
-				pm->curCnt = INT_TO_FIX(FixRound(pm->curCnt));
-			}
+    }
+    else
+    {
+      error = pm->curCnt - pm->tachoCnt;
+      if (((FixAbs(error) < STOP_LIMIT && elapsed > pm->mT3 + 100)
+          || elapsed > pm->mT3 + 500))
+      {
+        endMove(pm, FALSE);
+        pm->curCnt = INT_TO_FIX(FixRound(pm->curCnt));
+      }
 
-		}
-		// check for stall
-		if (FixAbs(error) > pm->stallLimit)
-		{
-			//printk("elapsed %d\n", (int)elapsed);
-			pm->baseTime += pm->TimeInc;
-			if (pm->stallCnt++ > pm->stallTime)
-				endMove(pm, TRUE);
-		}
-		else
-		{
-			pm->stallCnt /= 2;
-		}
-		//printk("rm 5");
-		calcPower(pm, error, pm->moveP, pm->moveI, pm->moveD, pm->offset);
+    }
+    // check for stall
+    if (FixAbs(error) > pm->stallLimit)
+    {
+      //printk("elapsed %d\n", (int)elapsed);
+      pm->baseTime += pm->TimeInc;
+      if (pm->stallCnt++ > pm->stallTime)
+        endMove(pm, TRUE);
+    }
+    else
+    {
+      pm->stallCnt /= 2;
+    }
+    //printk("rm 5");
+    calcPower(pm, error, pm->moveP, pm->moveI, pm->moveD, pm->offset);
 
-	}
-	else if (pm->curHold)
-	{
-		// not moving, hold position
-		error = pm->curCnt - pm->tachoCnt;
-		// implement deadband during hold
-		if (error > pm->deadBand)
-		    error -= pm->deadBand;
-		else if (error < -pm->deadBand)
-		    error += pm->deadBand;
-		else
-		    error = 0;
-		//printk("hold err %d\n", error);
-		//printk("rm 9");
-		calcPower(pm, error, pm->holdP, pm->holdI, pm->holdD, pm->offset);
-		//printk("rm 10");
-	}
-	else
-	{
-		// Allow the motor to move freely
-		pm->curCnt = pm->tachoCnt;
-		pm->Power = 0;
-		StopAndFloatMotor(pm->no);
-	}
+  }
+  else if (pm->curHold)
+  {
+    // not moving, hold position
+    error = pm->curCnt - pm->tachoCnt;
+    // implement deadband during hold
+    if (error > pm->deadBand)
+      error -= pm->deadBand;
+    else if (error < -pm->deadBand)
+      error += pm->deadBand;
+    else
+      error = 0;
+    //printk("hold err %d\n", error);
+    //printk("rm 9");
+    calcPower(pm, error, pm->holdP, pm->holdI, pm->holdD, pm->offset);
+    //printk("rm 10");
+  }
+  else
+  {
+    // Allow the motor to move freely
+    pm->curCnt = pm->tachoCnt;
+    pm->Power = 0;
+    StopAndFloatMotor(pm->no);
+  }
 }
 
 int locked[4];
@@ -1008,55 +1005,55 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
   static SLONG volatile TmpTacho;
   static SLONG volatile Tmp;
 
-  hrtimer_forward_now(pTimer,Device1Time);
-  if (Locked) return (HRTIMER_RESTART);
+  hrtimer_forward_now(pTimer, Device1Time);
+  if (Locked)
+    return (HRTIMER_RESTART);
   for (No = 0; No < NO_OF_OUTPUT_PORTS; No++)
   {
     TmpTacho = Motor[No].IrqTacho;
-    Tmp      = (TmpTacho - Motor[No].OldTachoCnt);
+    Tmp = (TmpTacho - Motor[No].OldTachoCnt);
 
-    Motor[No].TachoCnt      +=  Tmp;
-    Motor[No].OldTachoCnt    =  TmpTacho;
-    Motor[No].TimeCnt       +=  Motor[No].TimeInc;  // Add or sub so that TimerCnt is 1 mS resolution
+    Motor[No].TachoCnt += Tmp;
+    Motor[No].OldTachoCnt = TmpTacho;
+    Motor[No].TimeCnt += Motor[No].TimeInc; // Add or sub so that TimerCnt is 1 mS resolution
 
     if (FALSE == Motor[No].Mutex)
     {
-      switch(Motor[No].State)
+      switch (Motor[No].State)
       {
-        case STATE_UNREG:
-        case STATE_BRAKE:
-        case STATE_FLOAT:
-        case STATE_IDLE:
+      case STATE_UNREG:
+      case STATE_BRAKE:
+      case STATE_FLOAT:
+      case STATE_IDLE:
         break;
 
-        case STATE_REG:
-        	regulateMotor2(&Motor[No]);
-        	break;
-        default:
+      case STATE_REG:
+        regulateMotor2(&Motor[No]);
+        break;
+      default:
         { /* Intentionally left empty */
         }
         break;
       }
       /* Update shared memory */
       pMotor[No].time = Motor[No].TimeCnt;
-      pMotor[No].curCnt   =  Motor[No].curCnt;
-      pMotor[No].curVelocity   = Motor[No].curVelocity;
-      pMotor[No].tachoCnt   =  Motor[No].TachoCnt;
+      pMotor[No].curCnt = Motor[No].curCnt;
+      pMotor[No].curVelocity = Motor[No].curVelocity;
+      pMotor[No].tachoCnt = Motor[No].TachoCnt;
       pMotor[No].time2 = Motor[No].TimeCnt;
     }
     else
-        locked[No]++;
+      locked[No]++;
   }
   return (HRTIMER_RESTART);
 }
 
-
 static SLONG getVal(SBYTE *buf, SLONG offset)
 {
-	return (SLONG) ((SLONG)(buf[offset]) & 0xff) +
-			(((SLONG)(buf[offset+1]) & 0xff) << 8) +
-			(((SLONG)(buf[offset+2]) & 0xff) << 16) +
-			(((SLONG)(buf[offset+3]) & 0xff) << 24);
+  return (SLONG) ((SLONG) (buf[offset]) & 0xff)
+      + (((SLONG) (buf[offset + 1]) & 0xff) << 8)
+      + (((SLONG) (buf[offset + 2]) & 0xff) << 16)
+      + (((SLONG) (buf[offset + 3]) & 0xff) << 24);
 }
 
 /*! \page PWMModule
@@ -1094,35 +1091,36 @@ static SLONG getVal(SBYTE *buf, SLONG offset)
  *
  *  Default state:        TBD
  */
-static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
+static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
+    loff_t *Data)
 {
 
-  SBYTE   KBuffer[64*4];
-  SBYTE   *Buf = KBuffer;
-  int     Lng = 0;
-  int     Len = 0;
+  SBYTE KBuffer[64 * 4];
+  SBYTE *Buf = KBuffer;
+  int Lng = 0;
+  int Len = 0;
 
-  copy_from_user(Buf,Buffer,Count);
+  copy_from_user(Buf, Buffer, Count);
   Locked = TRUE;
   while (Count > 0)
   {
-    switch((UBYTE)(Buf[0]))
+    switch ((UBYTE) (Buf[0]))
     {
 
-      case opPROGRAM_STOP:
+    case opPROGRAM_STOP:
       {
         UBYTE Tmp;
 
         for (Tmp = 0; Tmp < OUTPUTS; Tmp++)
         {
 
-          Motor[Tmp].Mutex   =  TRUE;
-          ReadyStatus       &=  ~(0x01 << Tmp);   // Clear Ready flag
-          TestStatus        &=  ~(0x01 << Tmp);   // Clear Test flag
+          Motor[Tmp].Mutex = TRUE;
+          ReadyStatus &= ~(0x01 << Tmp);   // Clear Ready flag
+          TestStatus &= ~(0x01 << Tmp);   // Clear Test flag
 
-          Motor[Tmp].Power       = 0;
+          Motor[Tmp].Power = 0;
 
-          Motor[Tmp].State        = STATE_IDLE;
+          Motor[Tmp].State = STATE_IDLE;
           Motor[Tmp].moving = FALSE;
           SetCoast(Tmp);
 
@@ -1132,21 +1130,21 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
       }
       break;
 
-      case opOUTPUT_SET_TYPE:
+    case opOUTPUT_SET_TYPE:
       {
         UBYTE Tmp = Buf[1];
-        Motor[Tmp].Mutex  =  TRUE;
-        SETMotorType(Tmp, Buf[2]);             //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
+        Motor[Tmp].Mutex = TRUE;
+        SETMotorType(Tmp, Buf[2]); //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
         StopAndFloatMotor(Tmp);
         // All counts are reset when motor type changes
         Motor[Tmp].TachoCnt = 0;
-        Motor[Tmp].curCnt      =  0;
+        Motor[Tmp].curCnt = 0;
         Motor[Tmp].curVelocity = 0;
-        pMotor[Tmp].tachoCnt  =  0;
+        pMotor[Tmp].tachoCnt = 0;
         pMotor[Tmp].curVelocity = 0;
         pMotor[Tmp].curCnt = 0;
         pMotor[Tmp].state = REG_IDLE;
-        Motor[Tmp].TimeCnt       =  0;
+        Motor[Tmp].TimeCnt = 0;
         Motor[Tmp].moveP = getVal(Buf, 3);
         Motor[Tmp].moveI = getVal(Buf, 7);
         Motor[Tmp].moveD = getVal(Buf, 11);
@@ -1164,37 +1162,37 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
         Motor[Tmp].err1 = 0;
         Motor[Tmp].err2 = 0;
         reset(&Motor[Tmp]);
-        Motor[Tmp].State  =  STATE_IDLE;
-        Motor[Tmp].Mutex         =  FALSE;
+        Motor[Tmp].State = STATE_IDLE;
+        Motor[Tmp].Mutex = FALSE;
         Len = 35;
       }
       break;
 
-      case opOUTPUT_CLR_COUNT:
+    case opOUTPUT_CLR_COUNT:
       {
         UBYTE Tmp = Buf[1];
-        Motor[Tmp].Mutex         =  TRUE;
-        pMotor[Tmp].tachoCnt     =  0;
+        Motor[Tmp].Mutex = TRUE;
+        pMotor[Tmp].tachoCnt = 0;
         reset(&Motor[Tmp]);
-        Motor[Tmp].Mutex         =  FALSE;
+        Motor[Tmp].Mutex = FALSE;
         Len = 2;
       }
       break;
 
-      case opOUTPUT_STOP:
+    case opOUTPUT_STOP:
       {
         UBYTE Tmp = Buf[1];
 
-        Motor[Tmp].Mutex     = TRUE;
+        Motor[Tmp].Mutex = TRUE;
 
         if (Buf[2])
         {
-          Motor[Tmp].State =  STATE_BRAKE;
+          Motor[Tmp].State = STATE_BRAKE;
           StopAndBrakeMotor(Tmp);
         }
         else
         {
-          Motor[Tmp].State =  STATE_FLOAT;
+          Motor[Tmp].State = STATE_FLOAT;
           StopAndFloatMotor(Tmp);
         }
         reset(&Motor[Tmp]);
@@ -1203,44 +1201,43 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
       }
       break;
 
-      case opOUTPUT_POWER:
+    case opOUTPUT_POWER:
       {
         UBYTE Tmp = Buf[1];
         SLONG power;
 
-
         CheckSpeedPowerLimits(&(Buf[2]));
-        Motor[Tmp].Mutex       = TRUE;
-        power = (SLONG)(Buf[2]) * (SLONG)SPEED_PWMCNT_REL;
+        Motor[Tmp].Mutex = TRUE;
+        power = (SLONG) (Buf[2]) * (SLONG) SPEED_PWMCNT_REL;
 
         if (power != Motor[Tmp].Power)
         {
-          Motor[Tmp].Power  = power;
+          Motor[Tmp].Power = power;
           SetPower(Tmp, power, 0);
         }
-        Motor[Tmp].State =  STATE_UNREG;
+        Motor[Tmp].State = STATE_UNREG;
         Motor[Tmp].Mutex = FALSE;
         Len = 3;
       }
       break;
 
-      case opOUTPUT_START:
+    case opOUTPUT_START:
       {
         UBYTE Tmp = Buf[1];
 
-
-        Motor[Tmp].Mutex         =  TRUE;
+        Motor[Tmp].Mutex = TRUE;
         //startSubMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10), Buf[15]);
-        startMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10), getVal(Buf, 14), getVal(Buf, 18),
-                  getVal(Buf, 22), getVal(Buf, 26), getVal(Buf, 30), getVal(Buf, 34), getVal(Buf, 38), getVal(Buf, 42),
-                  getVal(Buf, 46), getVal(Buf, 50), Buf[54]);
-        Motor[Tmp].Mutex         =  FALSE;
+        startMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10),
+            getVal(Buf, 14), getVal(Buf, 18), getVal(Buf, 22), getVal(Buf, 26),
+            getVal(Buf, 30), getVal(Buf, 34), getVal(Buf, 38), getVal(Buf, 42),
+            getVal(Buf, 46), getVal(Buf, 50), Buf[54]);
+        Motor[Tmp].Mutex = FALSE;
         Len = 55;
 
       }
       break;
 
-      default:
+    default:
       {
         Len = Count;
       }
@@ -1254,33 +1251,30 @@ static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,lo
   return (Lng);
 }
 
-
-static ssize_t Device1Read(struct file *File,char *Buffer,size_t Count,loff_t *Offset)
+static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
+    loff_t *Offset)
 {
-  int     Lng     = 0;
+  int Lng = 0;
 
-  Lng    =  snprintf(&Buffer[0],Count,"%01u ",ReadyStatus);
-  Lng   +=  snprintf(&Buffer[Lng],Count - Lng,"%01u ",TestStatus);
+  Lng = snprintf(&Buffer[0], Count, "%01u ", ReadyStatus);
+  Lng += snprintf(&Buffer[Lng], Count - Lng, "%01u ", TestStatus);
 
   return (Lng);
 }
 
-
-static    const struct file_operations Device1Entries =
+static const struct file_operations Device1Entries =
 {
-  .owner        = THIS_MODULE,
-  .read         = Device1Read,
-  .write        = Device1Write
+    .owner = THIS_MODULE,
+    .read = Device1Read,
+    .write = Device1Write
 };
 
-
-static    struct miscdevice Device1 =
+static struct miscdevice Device1 =
 {
-  MISC_DYNAMIC_MINOR,
-  DEVICE1_NAME,
-  &Device1Entries
+    MISC_DYNAMIC_MINOR,
+    DEVICE1_NAME,
+    &Device1Entries
 };
-
 
 /*! \page PwmModule
  *
@@ -1293,13 +1287,13 @@ static    struct miscdevice Device1 =
  *  Helper function for getting the peripheal HW base address
  *
  */
-void    GetPeriphealBasePtr(ULONG Address, ULONG Size, ULONG **Ptr)
+void GetPeriphealBasePtr(ULONG Address, ULONG Size, ULONG **Ptr)
 {
   /* eCAP0 pointer */
-  if (request_mem_region(Address,Size,MODULE_NAME) >= 0)
+  if (request_mem_region(Address, Size, MODULE_NAME) >= 0)
   {
 
-    *Ptr  =  (ULONG*)ioremap(Address,Size);
+    *Ptr = (ULONG*) ioremap(Address, Size);
 
     if (*Ptr != NULL)
     {
@@ -1318,7 +1312,6 @@ void    GetPeriphealBasePtr(ULONG Address, ULONG Size, ULONG **Ptr)
   }
 }
 
-
 /*! \page PwmModule
  *
  *  <hr size="1"/>
@@ -1330,23 +1323,23 @@ void    GetPeriphealBasePtr(ULONG Address, ULONG Size, ULONG **Ptr)
  */
 static int Device1Init(void)
 {
-  int     Result = -1;
-  UBYTE   Tmp;
+  int Result = -1;
+  UBYTE Tmp;
 
-  GetPeriphealBasePtr(0x01C14000, 0x190, (ULONG**)&SYSCFG0);  /* SYSCFG0 pointer    */
-  GetPeriphealBasePtr(0x01E2C000, 0x1C,  (ULONG**)&SYSCFG1);  /* SYSCFG1 pointer    */
-  GetPeriphealBasePtr(0x01F02000, 0x2854,(ULONG**)&eHRPWM1);  /* eHRPWM Pointer     */
-  GetPeriphealBasePtr(0x01F06000, 0x60,  (ULONG**)&eCAP0);    /* eCAP0 pointer      */
-  GetPeriphealBasePtr(0x01F07000, 0x60,  (ULONG**)&eCAP1);    /* eCAP1 pointer      */
-  GetPeriphealBasePtr(0x01F0D000, 0x80,  (ULONG**)&TIMER64P3);/* TIMER64P3 pointer  */
-  GetPeriphealBasePtr(0x01E26000, 0xD4,  (ULONG**)&GPIO);     /* GPIO pointer       */
-  GetPeriphealBasePtr(0x01E1A000, 0x1F8, (ULONG**)&PLLC1);    /* PLLC1 pointer      */
-  GetPeriphealBasePtr(0x01E27000, 0xA80, (ULONG**)&PSC1);     /* PSC1 pointer       */
+  GetPeriphealBasePtr(0x01C14000, 0x190, (ULONG**) &SYSCFG0); /* SYSCFG0 pointer    */
+  GetPeriphealBasePtr(0x01E2C000, 0x1C, (ULONG**) &SYSCFG1); /* SYSCFG1 pointer    */
+  GetPeriphealBasePtr(0x01F02000, 0x2854, (ULONG**) &eHRPWM1); /* eHRPWM Pointer     */
+  GetPeriphealBasePtr(0x01F06000, 0x60, (ULONG**) &eCAP0); /* eCAP0 pointer      */
+  GetPeriphealBasePtr(0x01F07000, 0x60, (ULONG**) &eCAP1); /* eCAP1 pointer      */
+  GetPeriphealBasePtr(0x01F0D000, 0x80, (ULONG**) &TIMER64P3);/* TIMER64P3 pointer  */
+  GetPeriphealBasePtr(0x01E26000, 0xD4, (ULONG**) &GPIO); /* GPIO pointer       */
+  GetPeriphealBasePtr(0x01E1A000, 0x1F8, (ULONG**) &PLLC1); /* PLLC1 pointer      */
+  GetPeriphealBasePtr(0x01E27000, 0xA80, (ULONG**) &PSC1); /* PSC1 pointer       */
 
-  Result  =  misc_register(&Device1);
+  Result = misc_register(&Device1);
   if (Result)
   {
-    printk("  %s device register failed\n",DEVICE1_NAME);
+    printk("  %s device register failed\n", DEVICE1_NAME);
   }
   else
   {
@@ -1355,33 +1348,34 @@ static int Device1Init(void)
 #endif
 
     iowrite32(0x00000003, &PSC1[0x291]); /* Setup ePWM module power on  */
-    iowrite32(0x00000003, &PSC1[0x48]);  /* Eval the NEXT field         */
+    iowrite32(0x00000003, &PSC1[0x48]); /* Eval the NEXT field         */
 
     iowrite32((ioread32(&PSC1[0x294]) | 0x00000003), &PSC1[0x294]);/* Turn PSC on for the eCAP module */
-    iowrite32((ioread32(&PSC1[0x48])  | 0x00000003), &PSC1[0x48]); /* Execute the next step           */
+    iowrite32((ioread32(&PSC1[0x48]) | 0x00000003), &PSC1[0x48]); /* Execute the next step           */
 
-    for(Tmp = 0; Tmp < NO_OF_OUTPUT_PORTS; Tmp++)
+    for (Tmp = 0; Tmp < NO_OF_OUTPUT_PORTS; Tmp++)
     {
       memset(&Motor[Tmp], 0, sizeof(MOTOR));
 
-      Motor[Tmp].Type         =  TYPE_NONE;
-      Motor[Tmp].State        =  STATE_IDLE;
-      Motor[Tmp].Mutex        =  FALSE;
-      Motor[Tmp].no           =  Tmp;
+      Motor[Tmp].Type = TYPE_NONE;
+      Motor[Tmp].State = STATE_IDLE;
+      Motor[Tmp].Mutex = FALSE;
+      Motor[Tmp].no = Tmp;
 
-      SETMotorType(Tmp, TYPE_NONE);                  //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
+      SETMotorType(Tmp, TYPE_NONE); //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
     }
 
     /* Float the tacho inputs */
-    for(Tmp = 0; Tmp < NO_OF_OUTPUT_PORTS; Tmp++)
+    for (Tmp = 0; Tmp < NO_OF_OUTPUT_PORTS; Tmp++)
     {
-      OutputFloat(Tmp,INT);
-      OutputFloat(Tmp,DIR);
+      OutputFloat(Tmp, INT);
+      OutputFloat(Tmp, DIR);
       SetCoast(Tmp);
     }
 
     /* Setup the PWM peripheals */
-    SETUPPwmModules;
+    SETUPPwmModules
+    ;
 
     /* Setup interrupt for the tacho int pins */
     SetGpioRisingIrq(IRQA_PINNO, IntA);
@@ -1391,7 +1385,6 @@ static int Device1Init(void)
   }
   return (Result);
 }
-
 
 static void Device1Exit(void)
 {
@@ -1414,13 +1407,12 @@ static void Device1Exit(void)
 #endif
 }
 
+static void __iomem *GpioBase;
 
-static    void  __iomem *GpioBase;
-
-void      SetGpio(int Pin)
+void SetGpio(int Pin)
 {
-  int     Tmp = 0;
-  void    __iomem *Reg;
+  int Tmp = 0;
+  void __iomem *Reg;
 
   if (Pin >= 0)
   {
@@ -1430,10 +1422,10 @@ void      SetGpio(int Pin)
     }
     if (MuxRegMap[Tmp].Pin == Pin)
     {
-      Reg   =  da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
+      Reg = da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
 
-      *(u32*)Reg &=  MuxRegMap[Tmp].Mask;
-      *(u32*)Reg |=  MuxRegMap[Tmp].Mode;
+      *(u32*) Reg &= MuxRegMap[Tmp].Mask;
+      *(u32*) Reg |= MuxRegMap[Tmp].Mode;
 
       if (Pin < NO_OF_GPIOS)
       {
@@ -1450,31 +1442,37 @@ void      SetGpio(int Pin)
     }
     else
     {
-      printk("    GP%d_%-2d Not found (Const no. %d, Tmp = %d)\n",(Pin >> 4),(Pin & 0x0F), Pin, Tmp);
+      printk("    GP%d_%-2d Not found (Const no. %d, Tmp = %d)\n", (Pin >> 4),
+          (Pin & 0x0F), Pin, Tmp);
     }
   }
 }
 
-
-void      InitGpio(void)
+void InitGpio(void)
 {
-  int     Port;
-  int     Pin;
+  int Port;
+  int Pin;
 
   // unlock
   REGUnlock;
 
-  for (Port = 0;Port < NO_OF_OUTPUT_PORTS;Port++)
+  for (Port = 0; Port < NO_OF_OUTPUT_PORTS; Port++)
   {
 #ifdef DEBUG
     printk("  Output port %d\n",Port + 1);
 #endif
-    for (Pin = 0;Pin < OUTPUT_PORT_PINS;Pin++)
+    for (Pin = 0; Pin < OUTPUT_PORT_PINS; Pin++)
     {
       if ((pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Pin) >= 0)
       {
-        pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].pGpio  =  (struct gpio_controller *__iomem)(GpioBase + ((pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Pin >> 5) * 0x28) + 0x10);
-        pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Mask   =  (1 << (pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Pin & 0x1F));
+        pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].pGpio =
+            (struct gpio_controller *__iomem)(GpioBase
+                + ((pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Pin >> 5)
+                    * 0x28) + 0x10);
+        pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Mask =
+            (1
+                << (pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Pin
+                    & 0x1F));
 
         SetGpio(pOutputPortPin[Hw][(Port * OUTPUT_PORT_PINS) + Pin].Pin);
       }
@@ -1485,22 +1483,21 @@ void      InitGpio(void)
   REGLock;
 }
 
-
-void    SetGpioRisingIrq(UBYTE PinNo, irqreturn_t (*IntFuncPtr)(int, void *))
+void SetGpioRisingIrq(UBYTE PinNo, irqreturn_t (*IntFuncPtr)(int, void *))
 {
   UWORD Status;
 
   Status = request_irq(gpio_to_irq(PinNo), IntFuncPtr, 0, "PWM_DEVICE", NULL);
-  if(Status < 0)
+  if (Status < 0)
   {
     printk("error %d requesting GPIO IRQ %d\n", Status, PinNo);
   }
-  set_irq_type(gpio_to_irq(PinNo), IRQ_TYPE_EDGE_RISING | IRQ_TYPE_EDGE_FALLING);
+  set_irq_type(gpio_to_irq(PinNo),
+      IRQ_TYPE_EDGE_RISING | IRQ_TYPE_EDGE_FALLING);
 #ifdef DEBUG
   printk(".. done\n");
 #endif
 }
-
 
 /*! \page PwmModule
  *
@@ -1522,184 +1519,178 @@ void    SetGpioRisingIrq(UBYTE PinNo, irqreturn_t (*IntFuncPtr)(int, void *))
  *  samples in the same direction to calculate a speed.
  *
  */
-static    irqreturn_t IntA (int irq, void * dev)
+static irqreturn_t IntA(int irq, void * dev)
 {
-  ULONG   IntAState;
-  ULONG   DirAState;
-  ULONG   Timer;
+  ULONG IntAState;
+  ULONG DirAState;
+  ULONG Timer;
 
   // Sample all necessary items as fast as possible
-  IntAState  =  READIntA;
-  DirAState  =  READDirA;
-  Timer      =  FREERunning24bittimer;
+  IntAState = READIntA;
+  DirAState = READDirA;
+  Timer = FREERunning24bittimer;
 
-    if (IntAState)
+  if (IntAState)
+  {
+    if (DirAState)
     {
-      if(DirAState)
-      {
-        (Motor[0].IrqTacho)++;
-      }
-      else
-      {
-        (Motor[0].IrqTacho)--;
-      }
+      (Motor[0].IrqTacho)++;
     }
     else
     {
-      if(DirAState)
-      {
-        (Motor[0].IrqTacho)--;
-      }
-      else
-      {
-        (Motor[0].IrqTacho)++;
-      }
+      (Motor[0].IrqTacho)--;
     }
+  }
+  else
+  {
+    if (DirAState)
+    {
+      (Motor[0].IrqTacho)--;
+    }
+    else
+    {
+      (Motor[0].IrqTacho)++;
+    }
+  }
 
   return IRQ_HANDLED;
 }
 
-
-static    irqreturn_t IntB (int irq, void * dev)
+static irqreturn_t IntB(int irq, void * dev)
 {
-  ULONG   volatile IntBState;
-  ULONG   volatile DirBState;
-  ULONG   volatile Timer;
+  ULONG volatile IntBState;
+  ULONG volatile DirBState;
+  ULONG volatile Timer;
 
   // Sample all necessary items as fast as possible
-  IntBState  =  READIntB;
-  DirBState  =  READDirB;
-  Timer      =  FREERunning24bittimer;
+  IntBState = READIntB;
+  DirBState = READDirB;
+  Timer = FREERunning24bittimer;
 
-    if (IntBState)
+  if (IntBState)
+  {
+    if (DirBState)
     {
-      if(DirBState)
-      {
-        (Motor[1].IrqTacho)++;
-      }
-      else
-      {
-        (Motor[1].IrqTacho)--;
-      }
+      (Motor[1].IrqTacho)++;
     }
     else
     {
-      if(DirBState)
-      {
-        (Motor[1].IrqTacho)--;
-      }
-      else
-      {
-        (Motor[1].IrqTacho)++;
-      }
+      (Motor[1].IrqTacho)--;
     }
+  }
+  else
+  {
+    if (DirBState)
+    {
+      (Motor[1].IrqTacho)--;
+    }
+    else
+    {
+      (Motor[1].IrqTacho)++;
+    }
+  }
 
   return IRQ_HANDLED;
 }
 
-
-static    irqreturn_t IntC (int irq, void * dev)
+static irqreturn_t IntC(int irq, void * dev)
 {
-  ULONG   IntCState;
-  ULONG   DirCState;
-  ULONG   Timer;
+  ULONG IntCState;
+  ULONG DirCState;
+  ULONG Timer;
 
   // Sample all necessary items as fast as possible
-  IntCState  =  READIntC;
-  DirCState  =  READDirC;
-  Timer      =  FREERunning24bittimer;
+  IntCState = READIntC;
+  DirCState = READDirC;
+  Timer = FREERunning24bittimer;
 
-    if (IntCState)
+  if (IntCState)
+  {
+    if (DirCState)
     {
-      if(DirCState)
-      {
-        (Motor[2].IrqTacho)++;
-      }
-      else
-      {
-        (Motor[2].IrqTacho)--;
-      }
+      (Motor[2].IrqTacho)++;
     }
     else
     {
-      if(DirCState)
-      {
-        (Motor[2].IrqTacho)--;
-      }
-      else
-      {
-        (Motor[2].IrqTacho)++;
-      }
+      (Motor[2].IrqTacho)--;
     }
+  }
+  else
+  {
+    if (DirCState)
+    {
+      (Motor[2].IrqTacho)--;
+    }
+    else
+    {
+      (Motor[2].IrqTacho)++;
+    }
+  }
 
   return IRQ_HANDLED;
 }
 
-
-static    irqreturn_t IntD (int irq, void * dev)
+static irqreturn_t IntD(int irq, void * dev)
 {
-  ULONG   IntDState;
-  ULONG   DirDState;
-  ULONG   Timer;
+  ULONG IntDState;
+  ULONG DirDState;
+  ULONG Timer;
 
   // Sample all necessary items as fast as possible
-  IntDState  =  READIntD;
-  DirDState  =  READDirD;
-  Timer      =  FREERunning24bittimer;
+  IntDState = READIntD;
+  DirDState = READDirD;
+  Timer = FREERunning24bittimer;
 
-    if (IntDState)
+  if (IntDState)
+  {
+    if (DirDState)
     {
-      if(DirDState)
-      {
-        (Motor[3].IrqTacho)++;
-      }
-      else
-      {
-        (Motor[3].IrqTacho)--;
-      }
+      (Motor[3].IrqTacho)++;
     }
     else
     {
-      if(DirDState)
-      {
-        (Motor[3].IrqTacho)--;
-      }
-      else
-      {
-        (Motor[3].IrqTacho)++;
-      }
+      (Motor[3].IrqTacho)--;
     }
+  }
+  else
+  {
+    if (DirDState)
+    {
+      (Motor[3].IrqTacho)--;
+    }
+    else
+    {
+      (Motor[3].IrqTacho)++;
+    }
+  }
 
   return IRQ_HANDLED;
 }
-
-
-
 
 /*! \page PWMModule
  *
  *  <hr size="1"/>
  *  <b>     write </b>
  */
- /*! \brief    Device2Write
+/*! \brief    Device2Write
  *
  *  Only used for daisy chaining to ensure Busy flags being set from when message has been
  *  received until being executed by the VM
  *
  */
-static ssize_t Device2Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
+static ssize_t Device2Write(struct file *File, const char *Buffer, size_t Count,
+    loff_t *Data)
 {
-  int     Lng     = 0;
-  SBYTE   Buf[20];
+  int Lng = 0;
+  SBYTE Buf[20];
 
   copy_from_user(Buf, Buffer, Count);
 
   ReadyStatus |= Buf[0];   // Set Ready flag
-  TestStatus  |= Buf[0];   // Set Test flag
+  TestStatus |= Buf[0];   // Set Test flag
 
   return (Lng);
 }
-
 
 /*! \page PWMModule
  *
@@ -1711,9 +1702,10 @@ static ssize_t Device2Write(struct file *File,const char *Buffer,size_t Count,lo
 /*! \brief    Device2Read
  *
  */
-static ssize_t Device2Read(struct file *File,char *Buffer,size_t Count,loff_t *Offset)
+static ssize_t Device2Read(struct file *File, char *Buffer, size_t Count,
+    loff_t *Offset)
 {
-  int     Lng     = 0;
+  int Lng = 0;
   return (Lng);
 }
 
@@ -1722,74 +1714,71 @@ static ssize_t Device2Read(struct file *File,char *Buffer,size_t Count,loff_t *O
 static void *kmalloc_ptr;
 static dma_addr_t dma_hdl;
 
-
 static int Device2Mmap(struct file *filp, struct vm_area_struct *vma)
 {
-   int ret;
-   unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
+  int ret;
+  unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
 
-   offset += __pa(dma_hdl);
+  offset += __pa(dma_hdl);
 
-   vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+  vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
 
+  ret = remap_pfn_range(vma, vma->vm_start, offset >> PAGE_SHIFT,
+      vma->vm_end - vma->vm_start, vma->vm_page_prot);
 
+  //ret = remap_pfn_range(vma,vma->vm_start,virt_to_phys((void*)((unsigned long)pMotor)) >> PAGE_SHIFT,vma->vm_end-vma->vm_start,PAGE_SHARED);
 
-   ret = remap_pfn_range(vma,vma->vm_start,offset >> PAGE_SHIFT,vma->vm_end-vma->vm_start, vma->vm_page_prot);
+  if (ret != 0)
+  {
+    ret = -EAGAIN;
+  }
 
-   //ret = remap_pfn_range(vma,vma->vm_start,virt_to_phys((void*)((unsigned long)pMotor)) >> PAGE_SHIFT,vma->vm_end-vma->vm_start,PAGE_SHARED);
-
-   if (ret != 0)
-   {
-     ret  =  -EAGAIN;
-   }
-
-   return (ret);
+  return (ret);
 }
 
-
-static    const struct file_operations Device2Entries =
+static const struct file_operations Device2Entries =
 {
-  .owner        = THIS_MODULE,
-  .read         = Device2Read,
-  .write        = Device2Write,
-  .mmap         = Device2Mmap,
+    .owner = THIS_MODULE,
+    .read = Device2Read,
+    .write = Device2Write,
+    .mmap = Device2Mmap,
 };
 
-
-static    struct miscdevice Device2 =
+static struct miscdevice Device2 =
 {
-  MISC_DYNAMIC_MINOR,
-  DEVICE2_NAME,
-  &Device2Entries
+    MISC_DYNAMIC_MINOR,
+    DEVICE2_NAME,
+    &Device2Entries
 };
-
 
 static int Device2Init(void)
 {
-  int       Result = -1;
-  int       i;
+  int Result = -1;
+  int i;
   MOTORSHARED *pTmp;
 
-  Result  =  misc_register(&Device2);
+  Result = misc_register(&Device2);
   if (Result)
   {
-    printk("  %s device register failed\n",DEVICE2_NAME);
+    printk("  %s device register failed\n", DEVICE2_NAME);
   }
   else
   { // allocate kernel shared memory for tacho counts and speed
-    kmalloc_ptr = dma_alloc_coherent(NULL, (NPAGES + 2) * PAGE_SIZE, &dma_hdl, GFP_KERNEL|GFP_DMA);
+    kmalloc_ptr = dma_alloc_coherent(NULL, (NPAGES + 2) * PAGE_SIZE, &dma_hdl,
+        GFP_KERNEL | GFP_DMA);
     //if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_KERNEL)) != NULL)
     if (kmalloc_ptr != NULL)
     {
-      pTmp = (MOTORSHARED*)((((unsigned long)kmalloc_ptr) + PAGE_SIZE - 1) & PAGE_MASK);
+      pTmp = (MOTORSHARED*) ((((unsigned long) kmalloc_ptr) + PAGE_SIZE - 1)
+          & PAGE_MASK);
       for (i = 0; i < NPAGES * PAGE_SIZE; i += PAGE_SIZE)
       {
-        SetPageReserved(virt_to_page(((unsigned long)pTmp) + i));
+        SetPageReserved(virt_to_page(((unsigned long) pTmp) + i));
       }
-      pMotor =  pTmp;
-      memset(pMotor,0,sizeof(MotorData));
-      for(i = 0; i < NO_OF_OUTPUT_PORTS; i++)
-          Motor[i].shared = &(pMotor[i]);
+      pMotor = pTmp;
+      memset(pMotor, 0, sizeof(MotorData));
+      for (i = 0; i < NO_OF_OUTPUT_PORTS; i++)
+        Motor[i].shared = &(pMotor[i]);
 
 #ifdef DEBUG
       printk("  %s device register succes\n",DEVICE2_NAME);
@@ -1797,24 +1786,23 @@ static int Device2Init(void)
     }
     else
     {
-      printk("  %s kmalloc failed !!\n",DEVICE2_NAME);
+      printk("  %s kmalloc failed !!\n", DEVICE2_NAME);
     }
   }
   return (Result);
 }
 
-
 static void Device2Exit(void)
 {
-  MOTORSHARED   *pTmp;
-  int         i;
+  MOTORSHARED *pTmp;
+  int i;
 
-  pTmp    =  pMotor;
-  pMotor  =  MotorData;
+  pTmp = pMotor;
+  pMotor = MotorData;
   // free shared memory
-  for (i = 0; i < NPAGES * PAGE_SIZE; i+= PAGE_SIZE)
+  for (i = 0; i < NPAGES * PAGE_SIZE; i += PAGE_SIZE)
   {
-    ClearPageReserved(virt_to_page(((unsigned long)pTmp) + i));
+    ClearPageReserved(virt_to_page(((unsigned long) pTmp) + i));
 #ifdef DEBUG
     printk("  %s memory page %d unmapped\n",DEVICE1_NAME,i);
 #endif
@@ -1826,7 +1814,7 @@ static void Device2Exit(void)
 #ifdef DEBUG
   printk("  %s device unregistered\n",DEVICE2_NAME);
 #endif
-for(i=0; i < 4; i++)
+  for (i = 0; i < 4; i++)
     printk("lock %d cnt %d\n", i, locked[i]);
 
 }
@@ -1837,75 +1825,76 @@ module_param (HwId, charp, 0);
 
 static int ModuleInit(void)
 {
-	long long ll = Motor[1].TimeCnt;
-	Hw  =  HWID;
+  long long ll = Motor[1].TimeCnt;
+  Hw = HWID;
 
   if (Hw < PLATFORM_START)
   {
-    Hw  =  PLATFORM_START;
+    Hw = PLATFORM_START;
   }
   if (Hw > PLATFORM_END)
   {
-    Hw  =  PLATFORM_END;
+    Hw = PLATFORM_END;
   }
-printk("long %d\n", sizeof(long));
-printk("long long %d\n", sizeof(long long));
-printk("sm size %d %d\n", sizeof(MOTORSHARED), ((char *)&pMotor[1]) - ((char *)&pMotor[0]));
+  printk("long %d\n", sizeof(long));
+  printk("long long %d\n", sizeof(long long));
+  printk("sm size %d %d\n", sizeof(MOTORSHARED),
+      ((char *) &pMotor[1]) - ((char *) &pMotor[0]));
 //ll = ll / (long long)1000;
-printk("div %d\n", (int)ll);
+  printk("div %d\n", (int) ll);
 
 #ifdef DEBUG
   printk("%s init started\n",MODULE_NAME);
 #endif
 
-  if (request_mem_region(DA8XX_GPIO_BASE,0xD8,MODULE_NAME) >= 0)
+  if (request_mem_region(DA8XX_GPIO_BASE, 0xD8, MODULE_NAME) >= 0)
   {
-    GpioBase  =  (void*)ioremap(DA8XX_GPIO_BASE,0xD8);
+    GpioBase = (void*) ioremap(DA8XX_GPIO_BASE, 0xD8);
     if (GpioBase != NULL)
     {
 #ifdef DEBUG
       printk("%s gpio address mapped\n",MODULE_NAME);
 #endif
 
-      switch(Hw)
+      switch (Hw)
       {
-        case EP2:
+      case EP2:
         {
           /* This is to comply with changing of inverters on the tacho direction pins */
           /* only Final hardware does not need to be inverted                         */
           HwInvBits = 0xFFFFFFFF;
 
           /* Motor PWM outputs has been switched in EP2 MA<->MB and MC<->MD */
-          SetDuty[0]  = SetDutyMB;
-          SetDuty[1]  = SetDutyMA;
-          SetDuty[2]  = SetDutyMD;
-          SetDuty[3]  = SetDutyMC;
+          SetDuty[0] = SetDutyMB;
+          SetDuty[1] = SetDutyMA;
+          SetDuty[2] = SetDutyMD;
+          SetDuty[3] = SetDutyMC;
         }
         break;
-        case FINALB:
+      case FINALB:
         {
           /* This is to comply with changing of inverters on the tacho direction pins */
           /* only Final hardware does not need to be inverted                         */
           HwInvBits = 0xFFFFFFFF;
 
           /* Motor PWM outputs has been switched in EP2 MA<->MB and MC<->MD */
-          SetDuty[0]  = SetDutyMA;
-          SetDuty[1]  = SetDutyMB;
-          SetDuty[2]  = SetDutyMC;
-          SetDuty[3]  = SetDutyMD;
+          SetDuty[0] = SetDutyMA;
+          SetDuty[1] = SetDutyMB;
+          SetDuty[2] = SetDutyMC;
+          SetDuty[3] = SetDutyMD;
         }
         break;
-        case FINAL:
+      case FINAL:
         {
           /* This is to comply with changing of inverters on the tacho direction pins */
           /* only Final hardware does not need to be inverted                         */
           HwInvBits = 0;
 
           /* Motor PWM outputs has been switched in EP2 MA<->MB and MC<->MD */
-          SetDuty[0]  = SetDutyMA;
-          SetDuty[1]  = SetDutyMB;
-          SetDuty[2]  = SetDutyMC;
-          SetDuty[3]  = SetDutyMD;
+          SetDuty[0] = SetDutyMA;
+          SetDuty[1] = SetDutyMB;
+          SetDuty[2] = SetDutyMC;
+          SetDuty[3] = SetDutyMD;
         }
         break;
       }
@@ -1916,15 +1905,14 @@ printk("div %d\n", (int)ll);
       Device2Init();
 
       /* Setup timer irq*/
-      Device1Time  =  ktime_set(0,SOFT_TIMER_SETUP);
-      hrtimer_init(&Device1Timer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
-      Device1Timer.function  =  Device1TimerInterrupt1;
-      hrtimer_start(&Device1Timer,Device1Time,HRTIMER_MODE_REL);
+      Device1Time = ktime_set(0, SOFT_TIMER_SETUP);
+      hrtimer_init(&Device1Timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+      Device1Timer.function = Device1TimerInterrupt1;
+      hrtimer_start(&Device1Timer, Device1Time, HRTIMER_MODE_REL);
     }
   }
   return (0);
 }
-
 
 static void ModuleExit(void)
 {
@@ -1943,7 +1931,4 @@ static void ModuleExit(void)
   iounmap(GpioBase);
 
 }
-
-
-
 

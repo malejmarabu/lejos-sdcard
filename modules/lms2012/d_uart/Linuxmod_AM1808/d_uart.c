@@ -787,13 +787,12 @@ INPIN     *pTestPin[] =
 
 //*****************************************************************************
 
-static    void __iomem *GpioBase;
+static void __iomem *GpioBase;
 
-
-void      SetGpio(int Pin)
+void SetGpio(int Pin)
 {
-  int     Tmp = 0;
-  void    __iomem *Reg;
+  int Tmp = 0;
+  void __iomem *Reg;
 
   if (Pin >= 0)
   {
@@ -806,10 +805,10 @@ void      SetGpio(int Pin)
     }
     if (MuxRegMap[Tmp].Pin == Pin)
     {
-      Reg   =  da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
+      Reg = da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
 
-      *(u32*)Reg &=  MuxRegMap[Tmp].Mask;
-      *(u32*)Reg |=  MuxRegMap[Tmp].Mode;
+      *(u32*) Reg &= MuxRegMap[Tmp].Mask;
+      *(u32*) Reg |= MuxRegMap[Tmp].Mode;
 
       if (Pin < NO_OF_GPIOS)
       {
@@ -827,7 +826,8 @@ void      SetGpio(int Pin)
     }
     else
     {
-      printk("*   GP%d_%-2d  ********* ERROR not found *********\n",(Pin >> 4),(Pin & 0x0F));
+      printk("*   GP%d_%-2d  ********* ERROR not found *********\n", (Pin >> 4),
+          (Pin & 0x0F));
     }
 
     // lock
@@ -836,34 +836,36 @@ void      SetGpio(int Pin)
   }
 }
 
-
-void      InitGpio(void)
+void InitGpio(void)
 {
-  int     Port;
-  int     Pin;
-
+  int Port;
+  int Pin;
 
 #ifdef DEBUG
   printk("  Uart\n");
 #endif
-  memcpy(InputUartPin,pInputUartPin[Hw],sizeof(EP2_InputUartPin));
-  if (memcmp((const void*)InputUartPin,(const void*)pInputUartPin[Hw],sizeof(EP2_InputUartPin)) != 0)
+  memcpy(InputUartPin, pInputUartPin[Hw], sizeof(EP2_InputUartPin));
+  if (memcmp((const void*) InputUartPin, (const void*) pInputUartPin[Hw],
+      sizeof(EP2_InputUartPin)) != 0)
   {
-    printk("%s InputUartPin tabel broken!\n",MODULE_NAME);
+    printk("%s InputUartPin tabel broken!\n", MODULE_NAME);
   }
 
-  for (Port = 0;Port < INPUTS;Port++)
+  for (Port = 0; Port < INPUTS; Port++)
   {
 #ifdef DEBUG
 //    snprintf(UartBuffer,UARTBUFFERSIZE,"  UART on input port %d\n",Port + 1);
 //    UartWrite(UartBuffer);
 #endif
-    for (Pin = 0;Pin < INPUT_UART_PINS;Pin++)
+    for (Pin = 0; Pin < INPUT_UART_PINS; Pin++)
     {
       if (InputUartPin[Port][Pin].Pin >= 0)
       {
-        InputUartPin[Port][Pin].pGpio  =  (struct gpio_controller *__iomem)(GpioBase + ((InputUartPin[Port][Pin].Pin >> 5) * 0x28) + 0x10);
-        InputUartPin[Port][Pin].Mask   =  (1 << (InputUartPin[Port][Pin].Pin & 0x1F));
+        InputUartPin[Port][Pin].pGpio =
+            (struct gpio_controller *__iomem)(GpioBase
+                + ((InputUartPin[Port][Pin].Pin >> 5) * 0x28) + 0x10);
+        InputUartPin[Port][Pin].Mask = (1
+            << (InputUartPin[Port][Pin].Pin & 0x1F));
 
         SetGpio(InputUartPin[Port][Pin].Pin);
       }
@@ -873,34 +875,32 @@ void      InitGpio(void)
 #ifdef DEBUG
   printk("  Test\n");
 #endif
-  memcpy(TestPin,pTestPin[Hw],sizeof(EP2_TestPin));
-  if (memcmp((const void*)TestPin,(const void*)pTestPin[Hw],sizeof(EP2_TestPin)) != 0)
+  memcpy(TestPin, pTestPin[Hw], sizeof(EP2_TestPin));
+  if (memcmp((const void*) TestPin, (const void*) pTestPin[Hw],
+      sizeof(EP2_TestPin)) != 0)
   {
-    printk("%s TestPin tabel broken!\n",MODULE_NAME);
+    printk("%s TestPin tabel broken!\n", MODULE_NAME);
   }
 
-  for (Pin = 0;Pin < TEST_PINS;Pin++)
+  for (Pin = 0; Pin < TEST_PINS; Pin++)
   {
     if (TestPin[Pin].Pin >= 0)
     {
-      TestPin[Pin].pGpio  =  (struct gpio_controller *__iomem)(GpioBase + ((TestPin[Pin].Pin >> 5) * 0x28) + 0x10);
-      TestPin[Pin].Mask   =  (1 << (TestPin[Pin].Pin & 0x1F));
+      TestPin[Pin].pGpio = (struct gpio_controller *__iomem)(GpioBase
+          + ((TestPin[Pin].Pin >> 5) * 0x28) + 0x10);
+      TestPin[Pin].Mask = (1 << (TestPin[Pin].Pin & 0x1F));
 
       SetGpio(TestPin[Pin].Pin);
     }
   }
 
-
 }
-
 
 #define   PUARTFloat(port,pin)          {\
                                           (*InputUartPin[port][pin].pGpio).dir |=  InputUartPin[port][pin].Mask;\
                                         }
 
-
 #define   PUARTRead(port,pin)           ((*InputUartPin[port][pin].pGpio).in_data & InputUartPin[port][pin].Mask)
-
 
 #define   PUARTHigh(port,pin)           {\
                                           (*InputUartPin[port][pin].pGpio).set_data  =  InputUartPin[port][pin].Mask;\
@@ -922,9 +922,8 @@ void      InitGpio(void)
                                           (*TestPin[TESTPIN].pGpio).dir       &= ~TestPin[TESTPIN].Mask;\
                                         }
 
-
-volatile  ULONG *Base[INPUTS];
-UBYTE     IntSuccess[INPUTS];
+volatile ULONG *Base[INPUTS];
+UBYTE IntSuccess[INPUTS];
 #define   UART_CLOCK1   132000000
 #define   UART_CLOCK2   150000000
 // \todo UART clock 1 and 2 are different?
@@ -949,7 +948,6 @@ UBYTE     IntSuccess[INPUTS];
 #define   UART_RECBUF_SIZE              256
 #define   UART_SENDBUF_SIZE             256
 
-
 #ifdef    DEBUG_D_UART_ERROR
 #define   DEBUG_UART_WRITE
 #endif
@@ -969,38 +967,37 @@ UBYTE     IntSuccess[INPUTS];
 #define   DEBUG_UART_WRITE
 #endif
 
-
 #ifdef DEBUG_UART_WRITE
 
 #define   UARTBUFFERSIZE    250
-static    char UartBuffer[UARTBUFFERSIZE];
+static char UartBuffer[UARTBUFFERSIZE];
 //static void UartPortSetup(UBYTE Port,ULONG BitRate);
 static UBYTE UartPortSend(UBYTE Port,UBYTE Byte);
 
-UWORD   ShowTimer[INPUTS];
+UWORD ShowTimer[INPUTS];
 
 #define   LOGPOOLSIZE       100000
-ULONG     LogPointer = 0;
-ULONG     LogOutPointer  =  0;
-char      LogPool[LOGPOOLSIZE];
+ULONG LogPointer = 0;
+ULONG LogOutPointer = 0;
+char LogPool[LOGPOOLSIZE];
 
-void      UartWrite(char *pString)
+void UartWrite(char *pString)
 {
-  ULONG   Tmp;
+  ULONG Tmp;
 
   while (*pString)
   {
-    LogPool[LogPointer]  =  *pString;
+    LogPool[LogPointer] = *pString;
 
-    Tmp  =  LogPointer;
+    Tmp = LogPointer;
     Tmp++;
     if (Tmp >= LOGPOOLSIZE)
     {
-      Tmp  =  0;
+      Tmp = 0;
     }
     if (Tmp != LogOutPointer)
     {
-      LogPointer  =  Tmp;
+      LogPointer = Tmp;
       pString++;
 
     }
@@ -1015,42 +1012,38 @@ void      UartWrite(char *pString)
 }
 #endif
 
-
 // UART 1 *********************************************************************
 
-volatile  ULONG *Uart1Base;
-static    char  Uart1Name[20];
+volatile ULONG *Uart1Base;
+static char Uart1Name[20];
 
+static UBYTE Uart1RecBuf[UART_RECBUF_SIZE];
+static UWORD Uart1RecBufIn;
+static UWORD Uart1RecBufOut;
 
-static    UBYTE Uart1RecBuf[UART_RECBUF_SIZE];
-static    UWORD Uart1RecBufIn;
-static    UWORD Uart1RecBufOut;
+static UBYTE Uart1SendBuf[UART_SENDBUF_SIZE];
+static UWORD Uart1SendBufIn;
+static UWORD Uart1SendBufOut;
+static DEFINE_SPINLOCK( Uart1Lock);
 
-static    UBYTE Uart1SendBuf[UART_SENDBUF_SIZE];
-static    UWORD Uart1SendBufIn;
-static    UWORD Uart1SendBufOut;
-static    DEFINE_SPINLOCK(Uart1Lock);
-
-
-static    UBYTE Uart1RecMesLng;
-static    UBYTE Uart1RecMes[UART_BUFFER_SIZE];
-static    UBYTE Uart1RecMesIn;
-
+static UBYTE Uart1RecMesLng;
+static UBYTE Uart1RecMes[UART_BUFFER_SIZE];
+static UBYTE Uart1RecMesIn;
 
 irqreturn_t Uart1Interrupt(int irq, void *dev_id)
 {
-  UBYTE   IntrType;
+  UBYTE IntrType;
 
-  IntrType  =  (UBYTE)Uart1Base[UART_IIR] & 0x0F;
+  IntrType = (UBYTE) Uart1Base[UART_IIR] & 0x0F;
 
   while (!(IntrType & 1))
   {
     if (IntrType == 2)
     { // Transmitter ready, must be space for 16 bytes
       int i;
-      for(i = 0; i < 16 && Uart1SendBufIn != Uart1SendBufOut; i++)
+      for (i = 0; i < 16 && Uart1SendBufIn != Uart1SendBufOut; i++)
       {
-        Uart1Base[UART_THR]   =  Uart1SendBuf[Uart1SendBufOut++];
+        Uart1Base[UART_THR] = Uart1SendBuf[Uart1SendBufOut++];
         if (Uart1SendBufOut >= UART_SENDBUF_SIZE)
           Uart1SendBufOut = 0;
       }
@@ -1061,62 +1054,60 @@ irqreturn_t Uart1Interrupt(int irq, void *dev_id)
       if (IntrType & 2)
       { // Error - dummy read
 
-        Uart1RecBuf[Uart1RecBufIn]   =  (UBYTE)Uart1Base[UART_LSR];
+        Uart1RecBuf[Uart1RecBufIn] = (UBYTE) Uart1Base[UART_LSR];
       }
-      Uart1RecBuf[Uart1RecBufIn]     =  (UBYTE)Uart1Base[UART_RBR];
+      Uart1RecBuf[Uart1RecBufIn] = (UBYTE) Uart1Base[UART_RBR];
 
       if (++Uart1RecBufIn >= UART_RECBUF_SIZE)
       {
-        Uart1RecBufIn  =  0;
+        Uart1RecBufIn = 0;
       }
 
     }
-    IntrType  =  (UBYTE)Uart1Base[UART_IIR] & 0x0F;
+    IntrType = (UBYTE) Uart1Base[UART_IIR] & 0x0F;
   }
 
   return (IRQ_HANDLED);
 }
 
-
-static    UBYTE Uart1Read(UBYTE *pByte)
+static UBYTE Uart1Read(UBYTE *pByte)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
   if (Uart1RecBufIn != Uart1RecBufOut)
   {
-    *pByte  =  Uart1RecBuf[Uart1RecBufOut];
+    *pByte = Uart1RecBuf[Uart1RecBufOut];
 
     if (++Uart1RecBufOut >= UART_RECBUF_SIZE)
     {
-      Uart1RecBufOut  =  0;
+      Uart1RecBufOut = 0;
     }
-    Result    =  1;
+    Result = 1;
   }
 
   return (Result);
 }
 
-
-static    void Uart1Flush(void)
+static void Uart1Flush(void)
 {
-  Uart1Base[UART_FCR]   =  0x07;
-  Uart1RecBufIn         =  0;
-  Uart1RecBufOut        =  0;
-  Uart1RecMesIn         =  0;
-  Uart1SendBufIn        =  0;
-  Uart1SendBufOut       =  0;
+  Uart1Base[UART_FCR] = 0x07;
+  Uart1RecBufIn = 0;
+  Uart1RecBufOut = 0;
+  Uart1RecMesIn = 0;
+  Uart1SendBufIn = 0;
+  Uart1SendBufOut = 0;
 }
 
-
-static UBYTE Uart1ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
+static UBYTE Uart1ReadData(UBYTE *pCmd, UBYTE *pData, UBYTE *pCheck,
+    UBYTE *pFail)
 {
-  UBYTE   Byte;
-  UBYTE   Length;
-  UBYTE   Collect;
+  UBYTE Byte;
+  UBYTE Length;
+  UBYTE Collect;
 
-  Length    =  0;
-  *pFail    =  0xFF;
-  Collect   =  1;
+  Length = 0;
+  *pFail = 0xFF;
+  Collect = 1;
 
   while (Collect)
   {
@@ -1128,49 +1119,48 @@ static UBYTE Uart1ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
         if (GET_MESSAGE_TYPE(Byte) == MESSAGE_DATA)
         {
 
-          Uart1RecMesLng  =  GET_MESSAGE_LENGTH(Byte) + 2;
+          Uart1RecMesLng = GET_MESSAGE_LENGTH(Byte) + 2;
 
           if (Uart1RecMesLng <= UART_BUFFER_SIZE)
           { // Valid length
 
-            Uart1RecMes[Uart1RecMesIn]  =  Byte;
+            Uart1RecMes[Uart1RecMesIn] = Byte;
             Uart1RecMesIn++;
           }
         }
       }
       else
       {
-        Uart1RecMes[Uart1RecMesIn]  =  Byte;
+        Uart1RecMes[Uart1RecMesIn] = Byte;
 
         if (++Uart1RecMesIn >= Uart1RecMesLng)
         { // Message ready
 
-          *pCmd    =  Uart1RecMes[0];
-          *pFail  ^=  *pCmd;
+          *pCmd = Uart1RecMes[0];
+          *pFail ^= *pCmd;
 
           while (Length < (Uart1RecMesLng - 2))
           {
-            pData[Length]  = Uart1RecMes[Length + 1];
-            *pFail       ^=  pData[Length];
+            pData[Length] = Uart1RecMes[Length + 1];
+            *pFail ^= pData[Length];
             Length++;
           }
-          *pCheck  =  Uart1RecMes[Length + 1];
-          *pFail  ^=  *pCheck;
+          *pCheck = Uart1RecMes[Length + 1];
+          *pFail ^= *pCheck;
 
-          Uart1RecMesIn  =  0;
-          Collect  =  0;
+          Uart1RecMesIn = 0;
+          Collect = 0;
         }
       }
     }
     else
     {
-      Collect  =  0;
+      Collect = 0;
     }
   }
 
   return (Length);
 }
-
 
 static UBYTE Uart1Write(UBYTE Byte)
 {
@@ -1180,76 +1170,72 @@ static UBYTE Uart1Write(UBYTE Byte)
   // data already in the buffer ? Then add to it
   if ((Uart1SendBufIn != Uart1SendBufOut) || !(Uart1Base[UART_LSR] & 0x20))
   {
-      UWORD next = Uart1SendBufIn + 1;
-      if (next >= UART_SENDBUF_SIZE)
-          next = 0;
-      // buffer full?
-      if (next == Uart1SendBufOut)
-        Result = 0;
-      else
-      {
-        Uart1SendBuf[Uart1SendBufIn] = Byte;
-        Uart1SendBufIn = next;
-      }
+    UWORD next = Uart1SendBufIn + 1;
+    if (next >= UART_SENDBUF_SIZE)
+      next = 0;
+    // buffer full?
+    if (next == Uart1SendBufOut)
+      Result = 0;
+    else
+    {
+      Uart1SendBuf[Uart1SendBufIn] = Byte;
+      Uart1SendBufIn = next;
+    }
   }
   else
-    Uart1Base[UART_THR]   =  Byte;
+    Uart1Base[UART_THR] = Byte;
   spin_unlock_irqrestore(&Uart1Lock, flags);
   return Result;
 }
 
-
 static void Uart1Setup(ULONG BitRate)
 {
-  ULONG   Divisor;
+  ULONG Divisor;
 
-  Divisor               =  (ULONG)UART_CLOCK1 / (BitRate * (ULONG)16);
-  Uart1Base[UART_LCR]   =  0x03;
-  Uart1Base[UART_MDR]   =  0x00;
-  Uart1Base[UART_DLL]   =  Divisor & 0xFF;
-  Uart1Base[UART_DLH]   =  (Divisor >> 8) & 0xFF;
+  Divisor = (ULONG) UART_CLOCK1 / (BitRate * (ULONG) 16);
+  Uart1Base[UART_LCR] = 0x03;
+  Uart1Base[UART_MDR] = 0x00;
+  Uart1Base[UART_DLL] = Divisor & 0xFF;
+  Uart1Base[UART_DLH] = (Divisor >> 8) & 0xFF;
 
-  Uart1Base[UART_FCR]   =  0x01;
-  Uart1Base[UART_MCR]   =  0x00;
+  Uart1Base[UART_FCR] = 0x01;
+  Uart1Base[UART_MCR] = 0x00;
 
 #ifndef UART1_FAKE_INTERRUPT
-  Uart1Base[UART_IER]   =  0x01;
+  Uart1Base[UART_IER] = 0x01;
 #else
-  Uart1Base[UART_IER]   =  0x00;
+  Uart1Base[UART_IER] = 0x00;
 #endif
   Uart1SendBufIn = Uart1SendBufOut = 0;
 }
-
-
 
 #ifdef  UART1_FAKE_INTERRUPT
 
 #define   Uart1_RECEIVE_TIMER_RESOLUTION   500                // [uS]
 
-static    struct hrtimer Uart1ReceiveTimer;
-static    ktime_t        Uart1ReceiveTime;
-
+static struct hrtimer Uart1ReceiveTimer;
+static ktime_t Uart1ReceiveTime;
 
 static enum hrtimer_restart Uart1ReceiveInterruptFake(struct hrtimer *pTimer)
 {
-  hrtimer_forward_now(pTimer,Uart1ReceiveTime);
+  hrtimer_forward_now(pTimer, Uart1ReceiveTime);
 
   while (Uart1Base[UART_LSR] & 0x01)
   {
-    Uart1RecBuf[Uart1RecBufIn]     =  (UBYTE)Uart1Base[UART_RBR];
+    Uart1RecBuf[Uart1RecBufIn] = (UBYTE) Uart1Base[UART_RBR];
 
     if (++Uart1RecBufIn >= UART_RECBUF_SIZE)
     {
-      Uart1RecBufIn  =  0;
+      Uart1RecBufIn = 0;
     }
 
   }
   while ((Uart1SendBufIn != Uart1SendBufOut) && (Uart1Base[UART_LSR] & 0x20))
   {
     int i;
-    for(i = 0; (i < 16) && (Uart1SendBufIn != Uart1SendBufOut); i++)
+    for (i = 0; (i < 16) && (Uart1SendBufIn != Uart1SendBufOut); i++)
     {
-      Uart1Base[UART_THR]   =  Uart1SendBuf[Uart1SendBufOut++];
+      Uart1Base[UART_THR] = Uart1SendBuf[Uart1SendBufOut++];
       if (Uart1SendBufOut >= UART_SENDBUF_SIZE)
         Uart1SendBufOut = 0;
     }
@@ -1258,52 +1244,52 @@ static enum hrtimer_restart Uart1ReceiveInterruptFake(struct hrtimer *pTimer)
 }
 #endif
 
-
 static int Uart1Init(void)
 {
-  int     Result = -1;
+  int Result = -1;
 
-  Uart1Base           =  NULL;
-  IntSuccess[Uart1]   =  0;
+  Uart1Base = NULL;
+  IntSuccess[Uart1] = 0;
   if (UartBaseAddr[Uart1])
   {
     // Base address defined
 
-    snprintf(Uart1Name,20,"%s.port%d",DEVICE1_NAME,Uart1 + 1);
+    snprintf(Uart1Name, 20, "%s.port%d", DEVICE1_NAME, Uart1 + 1);
 
-    if (request_mem_region(UartBaseAddr[Uart1],0x38,MODULE_NAME) >= 0)
+    if (request_mem_region(UartBaseAddr[Uart1], 0x38, MODULE_NAME) >= 0)
     {
       // Map base address
 
-      Uart1Base     =  (ULONG*)ioremap(UartBaseAddr[Uart1],0x38);
-      Base[Uart1]   =  Uart1Base;
+      Uart1Base = (ULONG*) ioremap(UartBaseAddr[Uart1], 0x38);
+      Base[Uart1] = Uart1Base;
       if (Uart1Base != NULL)
       {
         // Map success
 #ifdef DEBUG
         printk("  %s memory mapped from 0x%08lX\r\n",DEVICE1_NAME,(unsigned long)Uart1Base);
 #endif
-        Result      =  0;
+        Result = 0;
 #ifdef UART1_FAKE_INTERRUPT
-        Uart1ReceiveTime  =  ktime_set(0,Uart1_RECEIVE_TIMER_RESOLUTION * 1000);
-        hrtimer_init(&Uart1ReceiveTimer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
-        Uart1ReceiveTimer.function  =  Uart1ReceiveInterruptFake;
-        hrtimer_start(&Uart1ReceiveTimer,Uart1ReceiveTime,HRTIMER_MODE_REL);
+        Uart1ReceiveTime = ktime_set(0, Uart1_RECEIVE_TIMER_RESOLUTION * 1000);
+        hrtimer_init(&Uart1ReceiveTimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+        Uart1ReceiveTimer.function = Uart1ReceiveInterruptFake;
+        hrtimer_start(&Uart1ReceiveTimer, Uart1ReceiveTime, HRTIMER_MODE_REL);
 #endif
 
-        if (request_irq(UartIntr[Uart1],&Uart1Interrupt,IRQF_SHARED,Uart1Name,&Uart1Name) >= 0)
+        if (request_irq(UartIntr[Uart1], &Uart1Interrupt, IRQF_SHARED,
+            Uart1Name, &Uart1Name) >= 0)
         {
 #ifdef DEBUG
           printk("  %s request interrupt success for UART1\r\n",DEVICE1_NAME);
 #endif
-          IntSuccess[Uart1]   =  1;
+          IntSuccess[Uart1] = 1;
         }
         else
         {
 #ifndef UART1_FAKE_INTERRUPT
           printk("  %s request interrupt failed for UART1\r\n",DEVICE1_NAME);
 #endif
-          Result    = -EBUSY;
+          Result = -EBUSY;
         }
 
       }
@@ -1313,11 +1299,10 @@ static int Uart1Init(void)
   return (Result);
 }
 
-
-void      Uart1Exit(void)
+void Uart1Exit(void)
 {
 #ifndef UART1_FAKE_INTERRUPT
-  Uart1Base[UART_IER]   =  0x00;
+  Uart1Base[UART_IER] = 0x00;
 #else
   hrtimer_cancel(&Uart1ReceiveTimer);
 #endif
@@ -1325,49 +1310,44 @@ void      Uart1Exit(void)
   {
     if (IntSuccess[Uart1])
     {
-      free_irq(UartIntr[Uart1],Uart1Name);
+      free_irq(UartIntr[Uart1], Uart1Name);
     }
     iounmap(Uart1Base);
   }
 }
 
-
 // UART 2 *********************************************************************
 
-volatile  ULONG *Uart2Base;
-static    char  Uart2Name[20];
+volatile ULONG *Uart2Base;
+static char Uart2Name[20];
 
+static UBYTE Uart2RecBuf[UART_RECBUF_SIZE];
+static UWORD Uart2RecBufIn;
+static UWORD Uart2RecBufOut;
 
+static UBYTE Uart2SendBuf[UART_SENDBUF_SIZE];
+static UWORD Uart2SendBufIn;
+static UWORD Uart2SendBufOut;
+static DEFINE_SPINLOCK( Uart2Lock);
 
-
-static    UBYTE Uart2RecBuf[UART_RECBUF_SIZE];
-static    UWORD Uart2RecBufIn;
-static    UWORD Uart2RecBufOut;
-
-static    UBYTE Uart2SendBuf[UART_SENDBUF_SIZE];
-static    UWORD Uart2SendBufIn;
-static    UWORD Uart2SendBufOut;
-static    DEFINE_SPINLOCK(Uart2Lock);
-
-static    UBYTE Uart2RecMesLng;
-static    UBYTE Uart2RecMes[UART_BUFFER_SIZE];
-static    UBYTE Uart2RecMesIn;
-
+static UBYTE Uart2RecMesLng;
+static UBYTE Uart2RecMes[UART_BUFFER_SIZE];
+static UBYTE Uart2RecMesIn;
 
 irqreturn_t Uart2Interrupt(int irq, void *dev_id)
 {
-  UBYTE   IntrType;
+  UBYTE IntrType;
 
-  IntrType  =  (UBYTE)Uart2Base[UART_IIR] & 0x0F;
+  IntrType = (UBYTE) Uart2Base[UART_IIR] & 0x0F;
 
   while (!(IntrType & 1))
   {
     if (IntrType == 2)
     { // Transmitter ready
       int i;
-      for(i = 0; i < 16 && Uart2SendBufIn != Uart2SendBufOut; i++)
+      for (i = 0; i < 16 && Uart2SendBufIn != Uart2SendBufOut; i++)
       {
-        Uart2Base[UART_THR]   =  Uart2SendBuf[Uart2SendBufOut++];
+        Uart2Base[UART_THR] = Uart2SendBuf[Uart2SendBufOut++];
         if (Uart2SendBufOut >= UART_SENDBUF_SIZE)
           Uart2SendBufOut = 0;
       }
@@ -1378,62 +1358,60 @@ irqreturn_t Uart2Interrupt(int irq, void *dev_id)
       if (IntrType & 2)
       { // Error - dummy read
 
-        Uart2RecBuf[Uart2RecBufIn]   =  (UBYTE)Uart2Base[UART_LSR];
+        Uart2RecBuf[Uart2RecBufIn] = (UBYTE) Uart2Base[UART_LSR];
       }
-      Uart2RecBuf[Uart2RecBufIn]     =  (UBYTE)Uart2Base[UART_RBR];
+      Uart2RecBuf[Uart2RecBufIn] = (UBYTE) Uart2Base[UART_RBR];
 
       if (++Uart2RecBufIn >= UART_RECBUF_SIZE)
       {
-        Uart2RecBufIn  =  0;
+        Uart2RecBufIn = 0;
       }
 
     }
-    IntrType  =  (UBYTE)Uart2Base[UART_IIR] & 0x0F;
+    IntrType = (UBYTE) Uart2Base[UART_IIR] & 0x0F;
   }
 
   return (IRQ_HANDLED);
 }
 
-
-static    UBYTE Uart2Read(UBYTE *pByte)
+static UBYTE Uart2Read(UBYTE *pByte)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
   if (Uart2RecBufIn != Uart2RecBufOut)
   {
-    *pByte  =  Uart2RecBuf[Uart2RecBufOut];
+    *pByte = Uart2RecBuf[Uart2RecBufOut];
 
     if (++Uart2RecBufOut >= UART_RECBUF_SIZE)
     {
-      Uart2RecBufOut  =  0;
+      Uart2RecBufOut = 0;
     }
-    Result    =  1;
+    Result = 1;
   }
 
   return (Result);
 }
 
-
-static    void Uart2Flush(void)
+static void Uart2Flush(void)
 {
-  Uart2Base[UART_FCR]   =  0x07;
-  Uart2RecBufIn         =  0;
-  Uart2RecBufOut        =  0;
-  Uart2RecMesIn         =  0;
-  Uart2SendBufIn        =  0;
-  Uart2SendBufOut       =  0;
+  Uart2Base[UART_FCR] = 0x07;
+  Uart2RecBufIn = 0;
+  Uart2RecBufOut = 0;
+  Uart2RecMesIn = 0;
+  Uart2SendBufIn = 0;
+  Uart2SendBufOut = 0;
 }
 
-
-static UBYTE Uart2ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
+static UBYTE Uart2ReadData(UBYTE *pCmd, UBYTE *pData, UBYTE *pCheck,
+    UBYTE *pFail)
 {
-  UBYTE   Byte;
-  UBYTE   Length;
-  UBYTE   Collect;
+  UBYTE Byte;
+  UBYTE Length;
+  UBYTE Collect;
 
-  Length    =  0;
-  *pFail    =  0xFF;
-  Collect   =  1;
+  Length = 0;
+  *pFail = 0xFF;
+  Collect = 1;
 
   while (Collect)
   {
@@ -1446,43 +1424,43 @@ static UBYTE Uart2ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
         if (GET_MESSAGE_TYPE(Byte) == MESSAGE_DATA)
         {
 
-          Uart2RecMesLng  =  GET_MESSAGE_LENGTH(Byte) + 2;
+          Uart2RecMesLng = GET_MESSAGE_LENGTH(Byte) + 2;
 
           if (Uart2RecMesLng <= UART_BUFFER_SIZE)
           { // Valid length
 
-            Uart2RecMes[Uart2RecMesIn]  =  Byte;
+            Uart2RecMes[Uart2RecMesIn] = Byte;
             Uart2RecMesIn++;
           }
         }
       }
       else
       {
-        Uart2RecMes[Uart2RecMesIn]  =  Byte;
+        Uart2RecMes[Uart2RecMesIn] = Byte;
 
         if (++Uart2RecMesIn >= Uart2RecMesLng)
         { // Message ready
 
-          *pCmd    =  Uart2RecMes[0];
-          *pFail  ^=  *pCmd;
+          *pCmd = Uart2RecMes[0];
+          *pFail ^= *pCmd;
 
           while (Length < (Uart2RecMesLng - 2))
           {
-            pData[Length]  = Uart2RecMes[Length + 1];
-            *pFail       ^=  pData[Length];
+            pData[Length] = Uart2RecMes[Length + 1];
+            *pFail ^= pData[Length];
             Length++;
           }
-          *pCheck  =  Uart2RecMes[Length + 1];
-          *pFail  ^=  *pCheck;
+          *pCheck = Uart2RecMes[Length + 1];
+          *pFail ^= *pCheck;
 
-          Uart2RecMesIn  =  0;
-          Collect        =  0;
+          Uart2RecMesIn = 0;
+          Collect = 0;
         }
       }
     }
     else
     {
-      Collect  =  0;
+      Collect = 0;
     }
   }
 
@@ -1497,79 +1475,78 @@ static UBYTE Uart2Write(UBYTE Byte)
   // data already in the buffer ? Then add to it
   if ((Uart2SendBufIn != Uart2SendBufOut) || !(Uart2Base[UART_LSR] & 0x20))
   {
-      UWORD next = Uart2SendBufIn + 1;
-      if (next >= UART_SENDBUF_SIZE)
-          next = 0;
-      // buffer full?
-      if (next == Uart2SendBufOut)
-        Result = 0;
-      else
-      {
-        Uart2SendBuf[Uart2SendBufIn] = Byte;
-        Uart2SendBufIn = next;
-      }
+    UWORD next = Uart2SendBufIn + 1;
+    if (next >= UART_SENDBUF_SIZE)
+      next = 0;
+    // buffer full?
+    if (next == Uart2SendBufOut)
+      Result = 0;
+    else
+    {
+      Uart2SendBuf[Uart2SendBufIn] = Byte;
+      Uart2SendBufIn = next;
+    }
   }
   else
-    Uart2Base[UART_THR]   =  Byte;
+    Uart2Base[UART_THR] = Byte;
   spin_unlock_irqrestore(&Uart2Lock, flags);
   return Result;
 }
 
-
 static void Uart2Setup(ULONG BitRate)
 {
-  ULONG   Divisor;
+  ULONG Divisor;
 
-  Divisor               =  (ULONG)UART_CLOCK2 / (BitRate * (ULONG)16);
-  Uart2Base[UART_LCR]   =  0x03;
-  Uart2Base[UART_MDR]   =  0x00;
-  Uart2Base[UART_DLL]   =  Divisor & 0xFF;
-  Uart2Base[UART_DLH]   =  (Divisor >> 8) & 0xFF;
+  Divisor = (ULONG) UART_CLOCK2 / (BitRate * (ULONG) 16);
+  Uart2Base[UART_LCR] = 0x03;
+  Uart2Base[UART_MDR] = 0x00;
+  Uart2Base[UART_DLL] = Divisor & 0xFF;
+  Uart2Base[UART_DLH] = (Divisor >> 8) & 0xFF;
 
-  Uart2Base[UART_FCR]   =  0x01;
-  Uart2Base[UART_MCR]   =  0x00;
+  Uart2Base[UART_FCR] = 0x01;
+  Uart2Base[UART_MCR] = 0x00;
 
-  Uart2Base[UART_IER]   =  0x03;
+  Uart2Base[UART_IER] = 0x03;
 }
-
 
 static int Uart2Init(void)
 {
-  int     Result = -1;
+  int Result = -1;
 
-  Uart2Base           =  NULL;
-  IntSuccess[Uart2]   =  0;
+  Uart2Base = NULL;
+  IntSuccess[Uart2] = 0;
   if (UartBaseAddr[Uart2])
   {
     // Base address defined
 
-    snprintf(Uart2Name,20,"%s.port%d",DEVICE1_NAME,Uart2 + 1);
+    snprintf(Uart2Name, 20, "%s.port%d", DEVICE1_NAME, Uart2 + 1);
 
-    if (request_mem_region(UartBaseAddr[Uart2],0x38,MODULE_NAME) >= 0)
+    if (request_mem_region(UartBaseAddr[Uart2], 0x38, MODULE_NAME) >= 0)
     {
       // Map base address
 
-      Uart2Base     =  (ULONG*)ioremap(UartBaseAddr[Uart2],0x38);
-      Base[Uart2]   =  Uart2Base;
+      Uart2Base = (ULONG*) ioremap(UartBaseAddr[Uart2], 0x38);
+      Base[Uart2] = Uart2Base;
       if (Uart2Base != NULL)
       {
         // Map success
 #ifdef DEBUG
         printk("  %s memory mapped from 0x%08lX\n",DEVICE1_NAME,(unsigned long)Uart2Base);
 #endif
-        Result      =  0;
+        Result = 0;
 
-        if (request_irq(UartIntr[Uart2],&Uart2Interrupt,IRQF_SHARED,Uart2Name,&Uart2Name) >= 0)
+        if (request_irq(UartIntr[Uart2], &Uart2Interrupt, IRQF_SHARED,
+            Uart2Name, &Uart2Name) >= 0)
         {
 #ifdef DEBUG
           printk("  %s request interrupt success for UART2\n",DEVICE1_NAME);
 #endif
-          IntSuccess[Uart2]  =  1;
+          IntSuccess[Uart2] = 1;
         }
         else
         {
-          printk("  %s request interrupt failed for UART2\n",DEVICE1_NAME);
-          Result    = -EBUSY;
+          printk("  %s request interrupt failed for UART2\n", DEVICE1_NAME);
+          Result = -EBUSY;
         }
 
       }
@@ -1579,15 +1556,14 @@ static int Uart2Init(void)
   return (Result);
 }
 
-
-void      Uart2Exit(void)
+void Uart2Exit(void)
 {
-  Uart2Base[UART_IER]   =  0x00;
+  Uart2Base[UART_IER] = 0x00;
   if (Uart2Base != NULL)
   {
     if (IntSuccess[Uart2])
     {
-      free_irq(UartIntr[Uart2],Uart2Name);
+      free_irq(UartIntr[Uart2], Uart2Name);
     }
     iounmap(Uart2Base);
   }
@@ -1596,44 +1572,42 @@ void      Uart2Exit(void)
 #ifndef   DISABLE_PRU_UARTS
 // UART 3 *********************************************************************
 
-static    UBYTE Uart3RecMesLng;
-static    UBYTE Uart3RecMes[UART_BUFFER_SIZE];
-static    UBYTE Uart3RecMesIn;
+static UBYTE Uart3RecMesLng;
+static UBYTE Uart3RecMes[UART_BUFFER_SIZE];
+static UBYTE Uart3RecMesIn;
 
-
-static    UBYTE Uart3Read(UBYTE *pByte)
+static UBYTE Uart3Read(UBYTE *pByte)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
-  if (lego_pru_read_bytes(1,pByte,1))
+  if (lego_pru_read_bytes(1, pByte, 1))
   {
-    Result    =  1;
+    Result = 1;
   }
 
   return (Result);
 }
 
-
-static    void Uart3Flush(void)
+static void Uart3Flush(void)
 {
-  UBYTE   Byte;
+  UBYTE Byte;
 
   while (Uart3Read(&Byte))
   {
   }
-  Uart3RecMesIn         =  0;
+  Uart3RecMesIn = 0;
 }
 
-
-static UBYTE Uart3ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
+static UBYTE Uart3ReadData(UBYTE *pCmd, UBYTE *pData, UBYTE *pCheck,
+    UBYTE *pFail)
 {
-  UBYTE   Byte;
-  UBYTE   Length;
-  UBYTE   Collect;
+  UBYTE Byte;
+  UBYTE Length;
+  UBYTE Collect;
 
-  Length    =  0;
-  *pFail    =  0xFF;
-  Collect   =  1;
+  Length = 0;
+  *pFail = 0xFF;
+  Collect = 1;
 
   while (Collect)
   {
@@ -1646,137 +1620,128 @@ static UBYTE Uart3ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
         if (GET_MESSAGE_TYPE(Byte) == MESSAGE_DATA)
         {
 
-          Uart3RecMesLng  =  GET_MESSAGE_LENGTH(Byte) + 2;
+          Uart3RecMesLng = GET_MESSAGE_LENGTH(Byte) + 2;
 
           if (Uart3RecMesLng <= UART_BUFFER_SIZE)
           { // Valid length
 
-            Uart3RecMes[Uart3RecMesIn]  =  Byte;
+            Uart3RecMes[Uart3RecMesIn] = Byte;
             Uart3RecMesIn++;
           }
         }
       }
       else
       {
-        Uart3RecMes[Uart3RecMesIn]  =  Byte;
+        Uart3RecMes[Uart3RecMesIn] = Byte;
 
         if (++Uart3RecMesIn >= Uart3RecMesLng)
         { // Message ready
 
-          *pCmd    =  Uart3RecMes[0];
-          *pFail  ^=  *pCmd;
+          *pCmd = Uart3RecMes[0];
+          *pFail ^= *pCmd;
 
           while (Length < (Uart3RecMesLng - 2))
           {
-            pData[Length]  = Uart3RecMes[Length + 1];
-            *pFail       ^=  pData[Length];
+            pData[Length] = Uart3RecMes[Length + 1];
+            *pFail ^= pData[Length];
             Length++;
           }
-          *pCheck  =  Uart3RecMes[Length + 1];
-          *pFail  ^=  *pCheck;
+          *pCheck = Uart3RecMes[Length + 1];
+          *pFail ^= *pCheck;
 
-          Uart3RecMesIn  =  0;
-          Collect        =  0;
+          Uart3RecMesIn = 0;
+          Collect = 0;
         }
       }
     }
     else
     {
-      Collect  =  0;
+      Collect = 0;
     }
   }
 
   return (Length);
 }
 
-
 static UBYTE Uart3Write(UBYTE Byte)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
-  if (lego_pru_write_bytes(1,&Byte,1))
+  if (lego_pru_write_bytes(1, &Byte, 1))
   {
-    Result                =  1;
+    Result = 1;
   }
 
   return (Result);
 }
 
-
 static void Uart3Setup(ULONG BitRate)
 {
-  lego_pru_set_baudrate(1,BitRate);
+  lego_pru_set_baudrate(1, BitRate);
 }
-
 
 static void Uart3PortEnable(void)
 {
   lego_pru_uart_activate(1);
 }
 
-
 static void Uart3PortDisable(void)
 {
   lego_pru_uart_deactivate(1);
 }
 
-
 static int Uart3Init(void)
 {
-  int     Result = -1;
+  int Result = -1;
 
   Result = lego_pru_uart_init(1);
 
   return (Result);
 }
 
-
-void      Uart3Exit(void)
+void Uart3Exit(void)
 {
   lego_pru_uart_exit(1);
 }
 
-
 // UART 4 *********************************************************************
 
-static    UBYTE Uart4RecMesLng;
-static    UBYTE Uart4RecMes[UART_BUFFER_SIZE];
-static    UBYTE Uart4RecMesIn;
+static UBYTE Uart4RecMesLng;
+static UBYTE Uart4RecMes[UART_BUFFER_SIZE];
+static UBYTE Uart4RecMesIn;
 
-
-static    UBYTE Uart4Read(UBYTE *pByte)
+static UBYTE Uart4Read(UBYTE *pByte)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
-  if (lego_pru_read_bytes(0,pByte,1))
+  if (lego_pru_read_bytes(0, pByte, 1))
   {
-    Result    =  1;
+    Result = 1;
   }
 
   return (Result);
 }
 
-
-static    void Uart4Flush(void)
+static void Uart4Flush(void)
 {
-  UBYTE   Byte;
+  UBYTE Byte;
 
   while (Uart4Read(&Byte))
   {
   }
-  Uart4RecMesIn         =  0;
+  Uart4RecMesIn = 0;
 }
 
-
-static UBYTE Uart4ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
+static UBYTE Uart4ReadData(UBYTE *pCmd, UBYTE *pData, UBYTE *pCheck,
+    UBYTE *pFail)
 {
-  UBYTE   Byte;
-  UBYTE   Length;
-  UBYTE   Collect;
+  UBYTE Byte;
+  UBYTE Length;
+  UBYTE Collect;
 
-  Length    =  0;
-  *pFail    =  0xFF;
-  Collect   =  1;
+  Length = 0;
+  *pFail = 0xFF;
+  Collect = 1;
 
   while (Collect)
   {
@@ -1789,101 +1754,93 @@ static UBYTE Uart4ReadData(UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
         if (GET_MESSAGE_TYPE(Byte) == MESSAGE_DATA)
         {
 
-          Uart4RecMesLng  =  GET_MESSAGE_LENGTH(Byte) + 2;
+          Uart4RecMesLng = GET_MESSAGE_LENGTH(Byte) + 2;
 
           if (Uart4RecMesLng <= UART_BUFFER_SIZE)
           { // Valid length
 
-            Uart4RecMes[Uart4RecMesIn]  =  Byte;
+            Uart4RecMes[Uart4RecMesIn] = Byte;
             Uart4RecMesIn++;
           }
         }
       }
       else
       {
-        Uart4RecMes[Uart4RecMesIn]  =  Byte;
+        Uart4RecMes[Uart4RecMesIn] = Byte;
 
         if (++Uart4RecMesIn >= Uart4RecMesLng)
         { // Message ready
 
-          *pCmd    =  Uart4RecMes[0];
-          *pFail  ^=  *pCmd;
+          *pCmd = Uart4RecMes[0];
+          *pFail ^= *pCmd;
 
           while (Length < (Uart4RecMesLng - 2))
           {
-            pData[Length]  = Uart4RecMes[Length + 1];
-            *pFail       ^=  pData[Length];
+            pData[Length] = Uart4RecMes[Length + 1];
+            *pFail ^= pData[Length];
             Length++;
           }
-          *pCheck  =  Uart4RecMes[Length + 1];
-          *pFail  ^=  *pCheck;
+          *pCheck = Uart4RecMes[Length + 1];
+          *pFail ^= *pCheck;
 
-          Uart4RecMesIn  =  0;
-          Collect        =  0;
+          Uart4RecMesIn = 0;
+          Collect = 0;
         }
       }
     }
     else
     {
-      Collect  =  0;
+      Collect = 0;
     }
   }
 
   return (Length);
 }
 
-
 static UBYTE Uart4Write(UBYTE Byte)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
-  if (lego_pru_write_bytes(0,&Byte,1))
+  if (lego_pru_write_bytes(0, &Byte, 1))
   {
-    Result                =  1;
+    Result = 1;
   }
 
   return (Result);
 }
 
-
 static void Uart4Setup(ULONG BitRate)
 {
-  lego_pru_set_baudrate(0,BitRate);
+  lego_pru_set_baudrate(0, BitRate);
 }
-
 
 static void Uart4PortEnable(void)
 {
   lego_pru_uart_activate(0);
 }
 
-
 static void Uart4PortDisable(void)
 {
   lego_pru_uart_deactivate(0);
 }
 
-
 static int Uart4Init(void)
 {
-  int     Result = -1;
+  int Result = -1;
 
   Result = lego_pru_uart_init(0);
 
   return (Result);
 }
 
-
-void      Uart4Exit(void)
+void Uart4Exit(void)
 {
   lego_pru_uart_exit(0);
 }
 
 #endif
 
-
 // DEVICE1 ********************************************************************
-
 
 #define   INFODATA_INIT                 0x00000000L
 #define   INFODATA_CMD_TYPE             0x00000001L
@@ -1901,8 +1858,7 @@ void      Uart4Exit(void)
 
 #define   INFODATA_NEEDED               (INFODATA_CMD_TYPE | INFODATA_CMD_MODES | INFODATA_INFO_NAME | INFODATA_INFO_FORMAT)
 
-
-enum      UART_STATE
+enum UART_STATE
 {
   UART_IDLE,
   UART_INIT,
@@ -1928,99 +1884,92 @@ enum      UART_STATE
   UART_STATES
 };
 
-
-char      UartStateText[UART_STATES][50] =
+char UartStateText[UART_STATES][50] =
 {
-  "IDLE\n",
-  "INIT",
-  "UART_RESTART",
-  "INIT RAW",
-  "RAW",
-  "ENABLE",
-  "FLUSH",
-  "SYNC",
-  "MESSAGE_START",
-  "CMD",
-  "INFO",
-  "DATA",
-  "DATA_COPY",
-  "ACK_WAIT",
-  "ACK_INFO",
-  "CMD_ERROR",
-  "INFO_ERROR",
-  "TERMINAL_INIT"
-  "TERMINAL",
-  "DATA_ERROR",
-  "ERROR",
-  "EXIT"
-};
-
+    "IDLE\n",
+    "INIT",
+    "UART_RESTART",
+    "INIT RAW",
+    "RAW",
+    "ENABLE",
+    "FLUSH",
+    "SYNC",
+    "MESSAGE_START",
+    "CMD",
+    "INFO",
+    "DATA",
+    "DATA_COPY",
+    "ACK_WAIT",
+    "ACK_INFO",
+    "CMD_ERROR",
+    "INFO_ERROR",
+    "TERMINAL",
+    "DATA_ERROR",
+    "ERROR",
+    "EXIT"};
 
 typedef struct
 {
-  ULONG   InfoData;
-  ULONG   BitRate;
-  ULONG   BitRateMax;
-  UWORD   Timer;
-  UWORD   WatchDog;
-  UWORD   BreakTimer;
-  UBYTE   Initialised;
-  UBYTE   ChangeMode;
-  UBYTE   State;
-  UBYTE   OldState;
-  UBYTE   SubState;
-  UBYTE   Cmd;
-  UBYTE   InfoCmd;
-  UBYTE   Check;
-  UBYTE   Types;
-  UBYTE   Views;
-  UBYTE   Mode;
-  UBYTE   Type;
-  UBYTE   DataOk;
-  UBYTE   DataErrors;
-  SBYTE   Name[TYPE_NAME_LENGTH + 1];
-  UBYTE   InLength;
-  UBYTE   InPointer;
-  UBYTE   OutLength;
-  UBYTE   OutPointer;
-  UBYTE   InBuffer[UART_BUFFER_SIZE];
-  UBYTE   OutBuffer[UART_BUFFER_SIZE];
-}
-UARTPORT;
+  ULONG InfoData;
+  ULONG BitRate;
+  ULONG BitRateMax;
+  UWORD Timer;
+  UWORD WatchDog;
+  UWORD BreakTimer;
+  UBYTE Initialised;
+  UBYTE ChangeMode;
+  UBYTE State;
+  UBYTE OldState;
+  UBYTE SubState;
+  UBYTE Cmd;
+  UBYTE InfoCmd;
+  UBYTE Check;
+  UBYTE Types;
+  UBYTE Views;
+  UBYTE Mode;
+  UBYTE Type;
+  UBYTE DataOk;
+  UBYTE DataErrors;
+  SBYTE Name[TYPE_NAME_LENGTH + 1];
+  UBYTE InLength;
+  UBYTE InPointer;
+  UBYTE OutLength;
+  UBYTE OutPointer;
+  UBYTE InBuffer[UART_BUFFER_SIZE];
+  UBYTE OutBuffer[UART_BUFFER_SIZE];
+} UARTPORT;
 
-
-UARTPORT  UartPortDefault =
+UARTPORT UartPortDefault =
 {
-  INFODATA_INIT,            // InfoData
-  (ULONG)LOWEST_BITRATE,    // BitRate
-  (ULONG)LOWEST_BITRATE,    // BitRateMax
-  0,                        // Timer
-  0,                        // WatchDog
-  0,                        // BreakTimer
-  0,                        // Initialised
-  0,                        // ChangeMode
-  UART_IDLE,                // State
-  -1,                       // OldState
-  0,                        // SubState
-  0,                        // Cmd
-  0,                        // InfoCmd
-  0,                        // Check
-  0,                        // Types
-  0,                        // Views
-  0,                        // Mode
-  TYPE_UNKNOWN,             // Type
-  0,                        // DataOk
-  0,                        // DataErrors
-  "",                       // Name
-  0,                        // InLength
-  0,                        // InPointer
-  0,                        // OutLength
-  0,                        // OutPointer
-};
+INFODATA_INIT,            // InfoData
+    (ULONG) LOWEST_BITRATE,    // BitRate
+    (ULONG) LOWEST_BITRATE,    // BitRateMax
+    0,                        // Timer
+    0,                        // WatchDog
+    0,                        // BreakTimer
+    0,                        // Initialised
+    0,                        // ChangeMode
+    UART_IDLE,                // State
+    -1,                       // OldState
+    0,                        // SubState
+    0,                        // Cmd
+    0,                        // InfoCmd
+    0,                        // Check
+    0,                        // Types
+    0,                        // Views
+    0,                        // Mode
+    TYPE_UNKNOWN,             // Type
+    0,                        // DataOk
+    0,                        // DataErrors
+    "",                       // Name
+    0,                        // InLength
+    0,                        // InPointer
+    0,                        // OutLength
+    0,                        // OutPointer
+    };
 
-TYPES     TypeData[INPUTS][MAX_DEVICE_MODES]; //!< TypeData
-DATA8     Changed[INPUTS][MAX_DEVICE_MODES];
-
+TYPES TypeData[INPUTS][MAX_DEVICE_MODES]; //!< TypeData
+DATA8 Changed[INPUTS][MAX_DEVICE_MODES];
 
 #define   UART_TIMER_RESOLUTION         10                // [100uS]
 
@@ -2034,39 +1983,39 @@ DATA8     Changed[INPUTS][MAX_DEVICE_MODES];
 
 #define   UART_ALLOWABLE_DATA_ERRORS    6
 
-UBYTE     UartConfigured[INPUTS];
-UARTPORT  UartPort[INPUTS];
+UBYTE UartConfigured[INPUTS];
+UARTPORT UartPort[INPUTS];
 
-static    UART UartDefault;
-static    UART *pUart = &UartDefault;
+static UART UartDefault;
+static UART *pUart = &UartDefault;
 
-static    struct hrtimer Device1Timer;
-static    ktime_t        Device1Time;
+static struct hrtimer Device1Timer;
+static ktime_t Device1Time;
 
-static    UBYTE TestMode = 0;
+static UBYTE TestMode = 0;
 
 static void UartPortDisable(UBYTE Port)
 {
   switch (Port)
   {
-    case Uart1 :
+  case Uart1:
     {
     }
     break;
 
-    case Uart2 :
+  case Uart2:
     {
     }
     break;
 
 #ifndef   DISABLE_PRU_UARTS
-    case Uart3 :
+  case Uart3:
     {
       Uart3PortDisable();
     }
     break;
 
-    case Uart4 :
+  case Uart4:
     {
       Uart4PortDisable();
     }
@@ -2074,34 +2023,33 @@ static void UartPortDisable(UBYTE Port)
 #endif
 
   }
-  PUARTHigh(Port,INPUT_UART_BUFFER);
+  PUARTHigh(Port, INPUT_UART_BUFFER);
 }
-
 
 static void UartPortFlush(UBYTE Port)
 {
   switch (Port)
   {
-    case Uart1 :
+  case Uart1:
     {
       Uart1Flush();
     }
     break;
 
-    case Uart2 :
+  case Uart2:
     {
       Uart2Flush();
     }
     break;
 
 #ifndef   DISABLE_PRU_UARTS
-    case Uart3 :
+  case Uart3:
     {
       Uart3Flush();
     }
     break;
 
-    case Uart4 :
+  case Uart4:
     {
       Uart4Flush();
     }
@@ -2111,34 +2059,33 @@ static void UartPortFlush(UBYTE Port)
   }
 }
 
-
 static void UartPortEnable(UBYTE Port)
 {
   SetGpio(InputUartPin[Port][INPUT_UART_TXD].Pin);
-  PUARTLow(Port,INPUT_UART_BUFFER);
+  PUARTLow(Port, INPUT_UART_BUFFER);
 
   switch (Port)
   {
-    case Uart1 :
+  case Uart1:
     {
       Uart1Flush();
     }
     break;
 
-    case Uart2 :
+  case Uart2:
     {
       Uart2Flush();
     }
     break;
 
 #ifndef   DISABLE_PRU_UARTS
-    case Uart3 :
+  case Uart3:
     {
       Uart3PortEnable();
     }
     break;
 
-    case Uart4 :
+  case Uart4:
     {
       Uart4PortEnable();
     }
@@ -2148,35 +2095,34 @@ static void UartPortEnable(UBYTE Port)
   }
 }
 
-
-static UBYTE UartPortSend(UBYTE Port,UBYTE Byte)
+static UBYTE UartPortSend(UBYTE Port, UBYTE Byte)
 {
-  UBYTE   Result = 1;
+  UBYTE Result = 1;
 
   switch (Port)
   {
-    case Uart1 :
+  case Uart1:
     {
-      Result  =  Uart1Write(Byte);
+      Result = Uart1Write(Byte);
     }
     break;
 
-    case Uart2 :
+  case Uart2:
     {
-      Result  =  Uart2Write(Byte);
+      Result = Uart2Write(Byte);
     }
     break;
 
 #ifndef   DISABLE_PRU_UARTS
-    case Uart3 :
+  case Uart3:
     {
-      Result  =  Uart3Write(Byte);
+      Result = Uart3Write(Byte);
     }
     break;
 
-    case Uart4 :
+  case Uart4:
     {
-      Result  =  Uart4Write(Byte);
+      Result = Uart4Write(Byte);
     }
     break;
 #endif
@@ -2186,35 +2132,34 @@ static UBYTE UartPortSend(UBYTE Port,UBYTE Byte)
   return (Result);
 }
 
-
-static UBYTE UartPortReceive(UBYTE Port,UBYTE *pByte)
+static UBYTE UartPortReceive(UBYTE Port, UBYTE *pByte)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
   switch (Port)
   {
-    case Uart1 :
+  case Uart1:
     {
-      Result  =  Uart1Read(pByte);
+      Result = Uart1Read(pByte);
     }
     break;
 
-    case Uart2 :
+  case Uart2:
     {
-      Result  =  Uart2Read(pByte);
+      Result = Uart2Read(pByte);
     }
     break;
 
 #ifndef   DISABLE_PRU_UARTS
-    case Uart3 :
+  case Uart3:
     {
-      Result  =  Uart3Read(pByte);
+      Result = Uart3Read(pByte);
     }
     break;
 
-    case Uart4 :
+  case Uart4:
     {
-      Result  =  Uart4Read(pByte);
+      Result = Uart4Read(pByte);
     }
     break;
 #endif
@@ -2231,35 +2176,35 @@ static UBYTE UartPortReceive(UBYTE Port,UBYTE *pByte)
   return (Result);
 }
 
-
-static UBYTE UartPortReadData(UBYTE Port,UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,UBYTE *pFail)
+static UBYTE UartPortReadData(UBYTE Port, UBYTE *pCmd, UBYTE *pData,
+    UBYTE *pCheck, UBYTE *pFail)
 {
-  UBYTE   Result = 0;
+  UBYTE Result = 0;
 
   switch (Port)
   {
-    case Uart1 :
+  case Uart1:
     {
-      Result  =  Uart1ReadData(pCmd,pData,pCheck,pFail);
+      Result = Uart1ReadData(pCmd, pData, pCheck, pFail);
     }
     break;
 
-    case Uart2 :
+  case Uart2:
     {
-      Result  =  Uart2ReadData(pCmd,pData,pCheck,pFail);
+      Result = Uart2ReadData(pCmd, pData, pCheck, pFail);
     }
     break;
 
 #ifndef   DISABLE_PRU_UARTS
-    case Uart3 :
+  case Uart3:
     {
-      Result  =  Uart3ReadData(pCmd,pData,pCheck,pFail);
+      Result = Uart3ReadData(pCmd, pData, pCheck, pFail);
     }
     break;
 
-    case Uart4 :
+  case Uart4:
     {
-      Result  =  Uart4ReadData(pCmd,pData,pCheck,pFail);
+      Result = Uart4ReadData(pCmd, pData, pCheck, pFail);
     }
     break;
 #endif
@@ -2269,8 +2214,7 @@ static UBYTE UartPortReadData(UBYTE Port,UBYTE *pCmd,UBYTE *pData,UBYTE *pCheck,
   return (Result);
 }
 
-
-static void UartPortSetup(UBYTE Port,ULONG BitRate)
+static void UartPortSetup(UBYTE Port, ULONG BitRate)
 {
 #ifdef HIGHDEBUG
   snprintf(UartBuffer,UARTBUFFERSIZE,"    %d SETTING BITRATE = %lu\r\n",Port,(unsigned long)BitRate);
@@ -2279,26 +2223,26 @@ static void UartPortSetup(UBYTE Port,ULONG BitRate)
 
   switch (Port)
   {
-    case Uart1 :
+  case Uart1:
     {
       Uart1Setup(BitRate);
     }
     break;
 
-    case Uart2 :
+  case Uart2:
     {
       Uart2Setup(BitRate);
     }
     break;
 
 #ifndef   DISABLE_PRU_UARTS
-    case Uart3 :
+  case Uart3:
     {
       Uart3Setup(BitRate);
     }
     break;
 
-    case Uart4 :
+  case Uart4:
     {
       Uart4Setup(BitRate);
     }
@@ -2308,40 +2252,39 @@ static void UartPortSetup(UBYTE Port,ULONG BitRate)
   }
 }
 
-
-UBYTE     WriteRequest[INPUTS];
-
+UBYTE WriteRequest[INPUTS];
 
 static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 {
-  UBYTE   Port;
-  UBYTE   Byte;
-  UBYTE   CrcError = 0;
-  UBYTE   Tmp = 0;
-  ULONG   TmpL;
-  UBYTE   Chksum;
-  UBYTE   Pointer;
-  UBYTE   Mode;
-  UBYTE   TmpBuffer[UART_DATA_LENGTH];
+  UBYTE Port;
+  UBYTE Byte;
+  UBYTE CrcError = 0;
+  UBYTE Tmp = 0;
+  ULONG TmpL;
+  UBYTE Chksum;
+  UBYTE Pointer;
+  UBYTE Mode;
+  UBYTE TmpBuffer[UART_DATA_LENGTH];
 #ifdef  DEBUG_TRACE_US
-  UWORD   In;
+  UWORD In;
 #endif
 #ifdef  DEBUG_TRACE_ANGLE
-  UWORD   Angle;
+  UWORD Angle;
 #endif
 
-  hrtimer_forward_now(pTimer,Device1Time);
+  hrtimer_forward_now(pTimer, Device1Time);
 
-  for (Port = 0;Port < NO_OF_INPUT_PORTS;Port++)
+  for (Port = 0; Port < NO_OF_INPUT_PORTS; Port++)
   { // look at one port at a time
 
     if ((UartPort[Port].State > UART_ENABLE) && (!TestMode))
     { // If port active
 
-      if (++UartPort[Port].BreakTimer >= (UART_BREAK_TIME / UART_TIMER_RESOLUTION))
+      if (++UartPort[Port].BreakTimer
+          >= (UART_BREAK_TIME / UART_TIMER_RESOLUTION))
       { // Reset state machine if break received
 
-        if (PUARTRead(Port,INPUT_UART_PIN6))
+        if (PUARTRead(Port, INPUT_UART_PIN6))
         {
 
 #ifdef DEBUG_D_UART_ERROR
@@ -2350,223 +2293,229 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 #endif
 
           UartPortDisable(Port);
-          UartPort[Port]                          =  UartPortDefault;
+          UartPort[Port] = UartPortDefault;
           UartPortEnable(Port);
-          UartPortSetup(Port,UartPort[Port].BitRate);
-          for (Tmp = 0;Tmp < MAX_DEVICE_MODES;Tmp++)
+          UartPortSetup(Port, UartPort[Port].BitRate);
+          for (Tmp = 0; Tmp < MAX_DEVICE_MODES; Tmp++)
           {
-            TypeData[Port][Tmp]           =  TypeDefaultUart[0];
-            Changed[Port][Tmp]            =  0;
+            TypeData[Port][Tmp] = TypeDefaultUart[0];
+            Changed[Port][Tmp] = 0;
           }
 #ifndef DISABLE_FAST_DATALOG_BUFFER
-          (*pUart).Actual[Port]           =  0;
-          (*pUart).LogIn[Port]            =  0;
+          (*pUart).Actual[Port] = 0;
+          (*pUart).LogIn[Port] = 0;
 #endif
-          (*pUart).Status[Port]           =  0;
+          (*pUart).Status[Port] = 0;
           UartPortFlush(Port);
-          UartPort[Port].State            =  UART_SYNC;
+          UartPort[Port].State = UART_SYNC;
         }
       }
-      if (PUARTRead(Port,INPUT_UART_PIN6))
+      if (PUARTRead(Port, INPUT_UART_PIN6))
       {
-        UartPort[Port].BreakTimer  =  0;
+        UartPort[Port].BreakTimer = 0;
       }
     }
 
     if (Port != DEBUG_UART)
     { // If port not used for debug
 
-  #ifdef DEBUG
+#ifdef DEBUG
       ShowTimer[Port]++;
-  #endif
+#endif
 
       if (!TestMode)
       {
         switch (UartPort[Port].State)
         { // Main state machine
 
-          case UART_IDLE :
+        case UART_IDLE:
           { // Port inactive
 
             (*pUart).Status[Port] &= ~UART_WRITE_REQUEST;
             (*pUart).Status[Port] &= ~UART_DATA_READY;
-            WriteRequest[Port]     =  0;
+            WriteRequest[Port] = 0;
           }
           break;
 
-          case UART_INIT :
+        case UART_INIT:
           { // Initialise port hardware
 
-            PUARTFloat(Port,INPUT_UART_PIN5);
-            PUARTFloat(Port,INPUT_UART_PIN6);
-            UartPort[Port].State        =  UART_ENABLE;
+            PUARTFloat(Port, INPUT_UART_PIN5);
+            PUARTFloat(Port, INPUT_UART_PIN6);
+            UartPort[Port].State = UART_ENABLE;
           }
           break;
 
-          case UART_RESTART :
+        case UART_RESTART:
           {
             UartPortDisable(Port);
-            UartPort[Port].State        =  UART_ENABLE;
+            UartPort[Port].State = UART_ENABLE;
           }
           break;
 
-          case UART_ENABLE :
+        case UART_ENABLE:
           { // Initialise port variables
 
-            UartPort[Port]                          =  UartPortDefault;
+            UartPort[Port] = UartPortDefault;
             UartPortEnable(Port);
-            UartPortSetup(Port,UartPort[Port].BitRate);
-            for (Tmp = 0;Tmp < MAX_DEVICE_MODES;Tmp++)
+            UartPortSetup(Port, UartPort[Port].BitRate);
+            for (Tmp = 0; Tmp < MAX_DEVICE_MODES; Tmp++)
             {
-              TypeData[Port][Tmp]           =  TypeDefaultUart[0];
-              Changed[Port][Tmp]            =  0;
+              TypeData[Port][Tmp] = TypeDefaultUart[0];
+              Changed[Port][Tmp] = 0;
             }
-  #ifndef DISABLE_FAST_DATALOG_BUFFER
-            (*pUart).Actual[Port]           =  0;
-            (*pUart).LogIn[Port]            =  0;
-  #endif
-            (*pUart).Status[Port]           =  0;
+#ifndef DISABLE_FAST_DATALOG_BUFFER
+            (*pUart).Actual[Port] = 0;
+            (*pUart).LogIn[Port] = 0;
+#endif
+            (*pUart).Status[Port] = 0;
             UartPortFlush(Port);
-            UartPort[Port].State            =  UART_SYNC;
+            UartPort[Port].State = UART_SYNC;
           }
           break;
 
-          case UART_SYNC :
+        case UART_SYNC:
           { // Look for UART_CMD, TYPE in rolling buffer window
 
-            if (UartPortReceive(Port,&Byte))
+            if (UartPortReceive(Port, &Byte))
             {
               if (UartPort[Port].InPointer < 3)
               { // 0,1,2
-                UartPort[Port].InBuffer[UartPort[Port].InPointer]  =  Byte;
+                UartPort[Port].InBuffer[UartPort[Port].InPointer] = Byte;
                 UartPort[Port].InPointer++;
               }
               if (UartPort[Port].InPointer >= 3)
               {
                 // Validate
-                UartPort[Port].Check      =  0xFF;
-                for (Tmp = 0;Tmp < 2;Tmp++)
+                UartPort[Port].Check = 0xFF;
+                for (Tmp = 0; Tmp < 2; Tmp++)
                 {
-                  UartPort[Port].Check   ^=  UartPort[Port].InBuffer[Tmp];
+                  UartPort[Port].Check ^= UartPort[Port].InBuffer[Tmp];
                 }
-                if ((UartPort[Port].Check == UartPort[Port].InBuffer[2]) && (UartPort[Port].InBuffer[0] == 0x40) && (UartPort[Port].InBuffer[1] > 0) && (UartPort[Port].InBuffer[1] <= MAX_VALID_TYPE))
+                if ((UartPort[Port].Check == UartPort[Port].InBuffer[2])
+                    && (UartPort[Port].InBuffer[0] == 0x40)
+                    && (UartPort[Port].InBuffer[1] > 0)
+                    && (UartPort[Port].InBuffer[1] <= MAX_VALID_TYPE))
                 {
-                  UartPort[Port].Type       =  UartPort[Port].InBuffer[1];
-                  UartPort[Port].InfoData  |=  INFODATA_CMD_TYPE;
-  #ifdef HIGHDEBUG
+                  UartPort[Port].Type = UartPort[Port].InBuffer[1];
+                  UartPort[Port].InfoData |= INFODATA_CMD_TYPE;
+#ifdef HIGHDEBUG
                   snprintf(UartBuffer,UARTBUFFERSIZE,"    %d TYPE   = %-3u\r\n",Port,(UWORD)UartPort[Port].Type & 0xFF);
                   UartWrite(UartBuffer);
-  #endif
-                  UartPort[Port].State      =  UART_MESSAGE_START;
+#endif
+                  UartPort[Port].State = UART_MESSAGE_START;
                 }
                 else
                 {
-  #ifdef DEBUG_D_UART_ERROR
-  //                snprintf(UartBuffer,UARTBUFFERSIZE,"[%02X]",Byte);
-  //                UartWrite(UartBuffer);
-  //                snprintf(UartBuffer,UARTBUFFERSIZE,"    %d No sync %02X %02X %02X\r\n",Port,UartPort[Port].InBuffer[0],UartPort[Port].InBuffer[1],UartPort[Port].InBuffer[2]);
-  //                UartWrite(UartBuffer);
-  #endif
-                  for (Tmp = 0;Tmp < 2;Tmp++)
+#ifdef DEBUG_D_UART_ERROR
+                  //                snprintf(UartBuffer,UARTBUFFERSIZE,"[%02X]",Byte);
+                  //                UartWrite(UartBuffer);
+                  //                snprintf(UartBuffer,UARTBUFFERSIZE,"    %d No sync %02X %02X %02X\r\n",Port,UartPort[Port].InBuffer[0],UartPort[Port].InBuffer[1],UartPort[Port].InBuffer[2]);
+                  //                UartWrite(UartBuffer);
+#endif
+                  for (Tmp = 0; Tmp < 2; Tmp++)
                   {
-                    UartPort[Port].InBuffer[Tmp]  =  UartPort[Port].InBuffer[Tmp + 1];
+                    UartPort[Port].InBuffer[Tmp] = UartPort[Port].InBuffer[Tmp
+                        + 1];
                   }
 
                   UartPort[Port].InPointer--;
                 }
               }
             }
-            if ((++(UartPort[Port].Timer) >= (UART_TERMINAL_DELAY / UART_TIMER_RESOLUTION)))
+            if ((++(UartPort[Port].Timer)
+                >= (UART_TERMINAL_DELAY / UART_TIMER_RESOLUTION)))
             {
-              UartPort[Port].BitRate      =  115200;
-              UartPortSetup(Port,UartPort[Port].BitRate);
-              TypeData[Port][0]           =  TypeDefaultUart[1];
-              UartPort[Port].State        =  UART_TERMINAL;
-              Changed[Port][0]            =  1;
-              (*pUart).Status[Port]      |=  UART_PORT_CHANGED;
+              UartPort[Port].BitRate = 115200;
+              UartPortSetup(Port, UartPort[Port].BitRate);
+              TypeData[Port][0] = TypeDefaultUart[1];
+              UartPort[Port].State = UART_TERMINAL;
+              Changed[Port][0] = 1;
+              (*pUart).Status[Port] |= UART_PORT_CHANGED;
             }
           }
           break;
 
-          default :
+        default:
           { // Get sensor informations
 
-            if (UartPortReceive(Port,&Byte))
+            if (UartPortReceive(Port, &Byte))
             {
 
               switch (UartPort[Port].State)
               {
 
-  //** INTERPRETER **************************************************************
+              //** INTERPRETER **************************************************************
 
-                case UART_MESSAGE_START :
+              case UART_MESSAGE_START:
                 {
-                  UartPort[Port].InPointer  =  0;
-                  UartPort[Port].SubState   =  0;
-                  UartPort[Port].Check      =  0xFF;
-                  UartPort[Port].Cmd        =  Byte;
+                  UartPort[Port].InPointer = 0;
+                  UartPort[Port].SubState = 0;
+                  UartPort[Port].Check = 0xFF;
+                  UartPort[Port].Cmd = Byte;
 
                   switch (GET_MESSAGE_TYPE(Byte))
                   {
-                    case MESSAGE_CMD :
+                  case MESSAGE_CMD:
                     {
-                      UartPort[Port].InLength   =  GET_MESSAGE_LENGTH(Byte);
-                      UartPort[Port].State      =  UART_CMD;
+                      UartPort[Port].InLength = GET_MESSAGE_LENGTH(Byte);
+                      UartPort[Port].State = UART_CMD;
                     }
                     break;
 
-                    case MESSAGE_INFO :
+                  case MESSAGE_INFO:
                     {
-                      UartPort[Port].InLength   =  GET_MESSAGE_LENGTH(Byte);
-                      UartPort[Port].State      =  UART_INFO;
+                      UartPort[Port].InLength = GET_MESSAGE_LENGTH(Byte);
+                      UartPort[Port].State = UART_INFO;
                     }
                     break;
 
-                    case MESSAGE_DATA :
+                  case MESSAGE_DATA:
                     {
                     }
                     break;
 
-                    default :
+                  default:
                     {
                       switch (Byte)
                       {
-                        case BYTE_ACK :
+                      case BYTE_ACK:
                         {
-    #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                           snprintf(UartBuffer,UARTBUFFERSIZE,"    %d ACK RECEIVED\r\n",Port);
                           UartWrite(UartBuffer);
-    #endif
+#endif
                           if (UartPort[Port].Types == 0)
                           {
-                            if ((UartPort[Port].InfoData & INFODATA_NEEDED) == INFODATA_NEEDED)
+                            if ((UartPort[Port].InfoData & INFODATA_NEEDED)
+                                == INFODATA_NEEDED)
                             {
-                              UartPort[Port].Timer    =  0;
-                              UartPort[Port].State    =  UART_ACK_WAIT;
+                              UartPort[Port].Timer = 0;
+                              UartPort[Port].State = UART_ACK_WAIT;
                             }
                             else
                             {
-                              UartPort[Port].State  =  UART_INFO_ERROR;
+                              UartPort[Port].State = UART_INFO_ERROR;
                             }
                           }
                           else
                           {
-                            UartPort[Port].State  =  UART_INFO_ERROR;
+                            UartPort[Port].State = UART_INFO_ERROR;
                           }
                         }
                         break;
 
-                        case BYTE_NACK :
+                      case BYTE_NACK:
                         {
                         }
                         break;
 
-                        case BYTE_SYNC :
+                      case BYTE_SYNC:
                         {
                         }
                         break;
 
-                        default :
+                      default:
                         {
                         }
                         break;
@@ -2580,25 +2529,25 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                 }
                 break;
 
-  //** CMD **********************************************************************
+                //** CMD **********************************************************************
 
-                case UART_CMD :
+              case UART_CMD:
                 { // Command message in progress
 
                   if (UartPort[Port].InPointer < UartPort[Port].InLength)
                   {
-                    UartPort[Port].InBuffer[UartPort[Port].InPointer]  =  Byte;
+                    UartPort[Port].InBuffer[UartPort[Port].InPointer] = Byte;
                     UartPort[Port].InPointer++;
                   }
                   else
                   { // Message complete
 
-                    UartPort[Port].InBuffer[UartPort[Port].InPointer]  =  0;
-                    UartPort[Port].State  =  UART_MESSAGE_START;
+                    UartPort[Port].InBuffer[UartPort[Port].InPointer] = 0;
+                    UartPort[Port].State = UART_MESSAGE_START;
 
-                    if (UartPort[Port].Check !=  Byte)
+                    if (UartPort[Port].Check != Byte)
                     { // Check not correct
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                       snprintf(UartBuffer,UARTBUFFERSIZE," c  %d %02X[",Port,UartPort[Port].Cmd & 0xFF);
                       UartWrite(UartBuffer);
                       for (Tmp = 0;Tmp < UartPort[Port].InLength;Tmp++)
@@ -2608,12 +2557,12 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                       }
                       snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].Check & 0xFF);
                       UartWrite(UartBuffer);
-  #endif
-                      UartPort[Port].State  =  UART_CMD_ERROR;
+#endif
+                      UartPort[Port].State = UART_CMD_ERROR;
                     }
                     else
                     { // Command message valid
-  #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                       snprintf(UartBuffer,UARTBUFFERSIZE,"    %d %02X[",Port,UartPort[Port].Cmd & 0xFF);
                       UartWrite(UartBuffer);
                       for (Tmp = 0;Tmp < UartPort[Port].InLength;Tmp++)
@@ -2623,111 +2572,119 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                       }
                       snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].Check & 0xFF);
                       UartWrite(UartBuffer);
-  #endif
+#endif
                       switch (GET_CMD_COMMAND(UartPort[Port].Cmd))
                       { // Command message type
 
-                        case CMD_MODES :
+                      case CMD_MODES:
                         { // Number of modes
 
-                          if ((UartPort[Port].InBuffer[0] >= 0) && (UartPort[Port].InBuffer[0] < MAX_DEVICE_MODES))
+                          if ((UartPort[Port].InBuffer[0] >= 0)
+                              && (UartPort[Port].InBuffer[0] < MAX_DEVICE_MODES))
                           { // Number of modes valid
 
                             if ((UartPort[Port].InfoData & INFODATA_CMD_MODES))
                             { // Modes already given
 
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                               snprintf(UartBuffer,UARTBUFFERSIZE," ## %d MODES ALREADY GIVEN\r\n",Port);
                               UartWrite(UartBuffer);
-  #endif
-                              UartPort[Port].State  =  UART_CMD_ERROR;
+#endif
+                              UartPort[Port].State = UART_CMD_ERROR;
                             }
                             else
                             {
 
-                              UartPort[Port].Types  =  UartPort[Port].InBuffer[0] + 1;
+                              UartPort[Port].Types = UartPort[Port].InBuffer[0]
+                                  + 1;
                               if (UartPort[Port].InLength >= 2)
                               { // Both modes and views present
 
-                                UartPort[Port].Views  =  UartPort[Port].InBuffer[1] + 1;
-  #ifdef HIGHDEBUG
+                                UartPort[Port].Views =
+                                    UartPort[Port].InBuffer[1] + 1;
+#ifdef HIGHDEBUG
                                 snprintf(UartBuffer,UARTBUFFERSIZE,"    %d MODES  = %u  VIEWS  = %u\r\n",Port,(UWORD)UartPort[Port].Types & 0xFF,(UWORD)UartPort[Port].Views & 0xFF);
                                 UartWrite(UartBuffer);
-  #endif
+#endif
                               }
                               else
                               { // Only modes present
 
-                                UartPort[Port].Views  =  UartPort[Port].Types;
-  #ifdef HIGHDEBUG
+                                UartPort[Port].Views = UartPort[Port].Types;
+#ifdef HIGHDEBUG
                                 snprintf(UartBuffer,UARTBUFFERSIZE,"    %d MODES  = %u = VIEWS\r\n",Port,(UWORD)UartPort[Port].Types & 0xFF);
                                 UartWrite(UartBuffer);
-  #endif
+#endif
                               }
-                              UartPort[Port].InfoData |=  INFODATA_CMD_MODES;
+                              UartPort[Port].InfoData |= INFODATA_CMD_MODES;
                             }
                           }
                           else
                           { // Number of modes invalid
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                             snprintf(UartBuffer,UARTBUFFERSIZE," ## %d MODES ERROR  %u\r\n",Port,(UWORD)UartPort[Port].Types & 0xFF);
                             UartWrite(UartBuffer);
-  #endif
-                            UartPort[Port].State  =  UART_CMD_ERROR;
+#endif
+                            UartPort[Port].State = UART_CMD_ERROR;
                           }
                         }
                         break;
 
-                        case CMD_SPEED :
+                      case CMD_SPEED:
                         { // Highest communication speed
 
-                          TmpL  =  0;
-                          for (Tmp = 0;Tmp < UartPort[Port].InLength;Tmp++)
+                          TmpL = 0;
+                          for (Tmp = 0; Tmp < UartPort[Port].InLength; Tmp++)
                           {
-                            TmpL |=  (ULONG)UartPort[Port].InBuffer[Tmp] << (8 * Tmp);
+                            TmpL |= (ULONG) UartPort[Port].InBuffer[Tmp]
+                                << (8 * Tmp);
                           }
 
-                          if ((TmpL >= LOWEST_BITRATE) && (TmpL <= HIGHEST_BITRATE))
+                          if ((TmpL >= LOWEST_BITRATE)
+                              && (TmpL <= HIGHEST_BITRATE))
                           { // Speed valid
 
                             if ((UartPort[Port].InfoData & INFODATA_CMD_SPEED))
                             { // Speed already given
 
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                               snprintf(UartBuffer,UARTBUFFERSIZE," ## %d SPEED ALREADY GIVEN\r\n",Port);
                               UartWrite(UartBuffer);
-  #endif
-                              UartPort[Port].State  =  UART_CMD_ERROR;
+#endif
+                              UartPort[Port].State = UART_CMD_ERROR;
                             }
                             else
                             {
-                              if ((UartPort[Port].BitRate != LOWEST_BITRATE) && (TmpL <= MIDLE_BITRATE))
+                              if ((UartPort[Port].BitRate != LOWEST_BITRATE)
+                                  && (TmpL <= MIDLE_BITRATE))
                               { // allow bit rate adjust
-  #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                                 snprintf(UartBuffer,UARTBUFFERSIZE,"    %d SPEED ADJUST\r\n",Port);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].BitRateMax  =  (UartPort[Port].BitRate * TmpL) / LOWEST_BITRATE;
+#endif
+                                UartPort[Port].BitRateMax =
+                                    (UartPort[Port].BitRate * TmpL)
+                                        / LOWEST_BITRATE;
                               }
                               else
                               {
 
-                                UartPort[Port].BitRateMax  =  TmpL;
+                                UartPort[Port].BitRateMax = TmpL;
                               }
-  #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                               snprintf(UartBuffer,UARTBUFFERSIZE,"    %d SPEED  = %lu\r\n",Port,(unsigned long)UartPort[Port].BitRateMax);
                               UartWrite(UartBuffer);
-  #endif
-                              UartPort[Port].InfoData |=  INFODATA_CMD_SPEED;
+#endif
+                              UartPort[Port].InfoData |= INFODATA_CMD_SPEED;
                             }
                           }
                           else
                           { // Speed invalid
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                             snprintf(UartBuffer,UARTBUFFERSIZE," ## %d SPEED ERROR\r\n",Port);
                             UartWrite(UartBuffer);
-  #endif
-                            UartPort[Port].State  =  UART_CMD_ERROR;
+#endif
+                            UartPort[Port].State = UART_CMD_ERROR;
                           }
                         }
                         break;
@@ -2738,31 +2695,31 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                 }
                 break;
 
-  //** INFO *********************************************************************
+                //** INFO *********************************************************************
 
-                case UART_INFO :
+              case UART_INFO:
                 { // Info messages in progress
 
                   switch (UartPort[Port].SubState)
                   {
-                    case 0 :
+                  case 0:
                     {
-                      UartPort[Port].InfoCmd      =  Byte;
+                      UartPort[Port].InfoCmd = Byte;
 
                       // validate length
 
                       switch (GET_INFO_COMMAND(UartPort[Port].InfoCmd))
                       {
 
-                        case INFO_FORMAT :
+                      case INFO_FORMAT:
                         {
                           if (UartPort[Port].InLength < 2)
                           {
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                             snprintf(UartBuffer,UARTBUFFERSIZE," ## %d FORMAT ERROR\r\n",Port);
                             UartWrite(UartBuffer);
-  #endif
-                            UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                            UartPort[Port].State = UART_INFO_ERROR;
                           }
                         }
                         break;
@@ -2772,23 +2729,24 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                     }
                     break;
 
-                    default :
+                  default:
                     {
                       if (UartPort[Port].InPointer < UartPort[Port].InLength)
                       { // Info message in progress
 
-                        UartPort[Port].InBuffer[UartPort[Port].InPointer]  =  Byte;
+                        UartPort[Port].InBuffer[UartPort[Port].InPointer] =
+                            Byte;
                         UartPort[Port].InPointer++;
                       }
                       else
                       { // Message complete
 
-                        UartPort[Port].InBuffer[UartPort[Port].InPointer]  =  0;
-                        UartPort[Port].State  =  UART_MESSAGE_START;
+                        UartPort[Port].InBuffer[UartPort[Port].InPointer] = 0;
+                        UartPort[Port].State = UART_MESSAGE_START;
 
-                        if (UartPort[Port].Check !=  Byte)
+                        if (UartPort[Port].Check != Byte)
                         {
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                           snprintf(UartBuffer,UARTBUFFERSIZE," c  %d %02X ",Port,UartPort[Port].Cmd & 0xFF);
                           UartWrite(UartBuffer);
                           snprintf(UartBuffer,UARTBUFFERSIZE,"%02X[",UartPort[Port].InfoCmd & 0xFF);
@@ -2800,12 +2758,12 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                           }
                           snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].Check & 0xFF);
                           UartWrite(UartBuffer);
-  #endif
-                          UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                          UartPort[Port].State = UART_INFO_ERROR;
                         }
                         else
                         {
-  #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                           snprintf(UartBuffer,UARTBUFFERSIZE,"    %d %02X ",Port,UartPort[Port].Cmd & 0xFF);
                           UartWrite(UartBuffer);
                           snprintf(UartBuffer,UARTBUFFERSIZE,"%02X[",UartPort[Port].InfoCmd & 0xFF);
@@ -2817,223 +2775,254 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                           }
                           snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].Check & 0xFF);
                           UartWrite(UartBuffer);
-  #endif
+#endif
 
-                          Mode  =  GET_MODE(UartPort[Port].Cmd);
+                          Mode = GET_MODE(UartPort[Port].Cmd);
 
                           switch (GET_INFO_COMMAND(UartPort[Port].InfoCmd))
                           { // Info mesage type
 
-                            case INFO_NAME :
+                          case INFO_NAME:
                             { // Device name
 
-                              UartPort[Port].InfoData &=  INFODATA_CLEAR;
-                              if ((UartPort[Port].InBuffer[0] >= 'A') && (UartPort[Port].InBuffer[0] <= 'z') && (strlen(UartPort[Port].InBuffer) <= TYPE_NAME_LENGTH))
+                              UartPort[Port].InfoData &= INFODATA_CLEAR;
+                              if ((UartPort[Port].InBuffer[0] >= 'A')
+                                  && (UartPort[Port].InBuffer[0] <= 'z')
+                                  && (strlen(UartPort[Port].InBuffer)
+                                      <= TYPE_NAME_LENGTH))
                               {
-                                snprintf((char*)UartPort[Port].Name,TYPE_NAME_LENGTH + 1,"%s",(char*)UartPort[Port].InBuffer);
-  #ifdef HIGHDEBUG
+                                snprintf((char*) UartPort[Port].Name,
+                                    TYPE_NAME_LENGTH + 1, "%s",
+                                    (char*) UartPort[Port].InBuffer);
+#ifdef HIGHDEBUG
                                 snprintf(UartBuffer,UARTBUFFERSIZE,"    %d NAME   = %s\r\n",Port,UartPort[Port].Name);
                                 UartWrite(UartBuffer);
-  #endif
-                                TypeData[Port][Mode].Mode   =  Mode;
-                                UartPort[Port].InfoData    |=  INFODATA_INFO_NAME;
+#endif
+                                TypeData[Port][Mode].Mode = Mode;
+                                UartPort[Port].InfoData |= INFODATA_INFO_NAME;
                               }
                               else
                               {
-  #ifdef DEBUG_D_UART_ERROR
-                                UartPort[Port].InBuffer[TYPE_NAME_LENGTH]  =  0;
+#ifdef DEBUG_D_UART_ERROR
+                                UartPort[Port].InBuffer[TYPE_NAME_LENGTH] = 0;
                                 snprintf(UartBuffer,UARTBUFFERSIZE," f  %d NAME = %s\r\n",Port,UartPort[Port].InBuffer);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                UartPort[Port].State = UART_INFO_ERROR;
                               }
                             }
                             break;
 
-                            case INFO_RAW :
+                          case INFO_RAW:
                             { // Raw scaling values
 
-                              TmpL  =  0;
-                              for (Tmp = 0;(Tmp < UartPort[Port].InLength) && (Tmp < 4);Tmp++)
+                              TmpL = 0;
+                              for (Tmp = 0;
+                                  (Tmp < UartPort[Port].InLength) && (Tmp < 4);
+                                  Tmp++)
                               {
-                                TmpL |=  (ULONG)UartPort[Port].InBuffer[Tmp] << (8 * Tmp);
+                                TmpL |= (ULONG) UartPort[Port].InBuffer[Tmp]
+                                    << (8 * Tmp);
                               }
-                              *((ULONG*)&TypeData[Port][Mode].RawMin)  =  TmpL;
-                              TmpL  =  0;
-                              for (Tmp = 0;(Tmp < (UartPort[Port].InLength - 4)) && (Tmp < 4);Tmp++)
+                              *((ULONG*) &TypeData[Port][Mode].RawMin) = TmpL;
+                              TmpL = 0;
+                              for (Tmp = 0;
+                                  (Tmp < (UartPort[Port].InLength - 4))
+                                      && (Tmp < 4); Tmp++)
                               {
-                                TmpL |=  (ULONG)UartPort[Port].InBuffer[Tmp + 4] << (8 * Tmp);
+                                TmpL |= (ULONG) UartPort[Port].InBuffer[Tmp + 4]
+                                    << (8 * Tmp);
                               }
-                              *((ULONG*)&TypeData[Port][Mode].RawMax)  =  TmpL;
+                              *((ULONG*) &TypeData[Port][Mode].RawMax) = TmpL;
 
-                              if (TypeData[Port][Mode].Mode == GET_MODE(UartPort[Port].Cmd))
+                              if (TypeData[Port][Mode].Mode
+                                  == GET_MODE(UartPort[Port].Cmd))
                               {
                                 if ((UartPort[Port].InfoData & INFODATA_INFO_RAW))
                                 { // Raw already given
 
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                   snprintf(UartBuffer,UARTBUFFERSIZE," ## %d RAW ALREADY GIVEN\r\n",Port);
                                   UartWrite(UartBuffer);
-  #endif
-                                  UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                  UartPort[Port].State = UART_INFO_ERROR;
                                 }
                                 else
                                 {
-  #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                                   snprintf(UartBuffer,UARTBUFFERSIZE,"    %d RAW = Min..Max\r\n",Port);
                                   UartWrite(UartBuffer);
-  #endif
-                                  UartPort[Port].InfoData |=  INFODATA_INFO_RAW;
+#endif
+                                  UartPort[Port].InfoData |= INFODATA_INFO_RAW;
                                 }
                               }
                               else
                               {
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                 snprintf(UartBuffer,UARTBUFFERSIZE," f  %d RAW = Min..Max\r\n",Port);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                UartPort[Port].State = UART_INFO_ERROR;
                               }
                             }
                             break;
 
-                            case INFO_PCT :
+                          case INFO_PCT:
                             { // Pct scaling values
 
-                              TmpL  =  0;
-                              for (Tmp = 0;(Tmp < UartPort[Port].InLength) && (Tmp < 4);Tmp++)
+                              TmpL = 0;
+                              for (Tmp = 0;
+                                  (Tmp < UartPort[Port].InLength) && (Tmp < 4);
+                                  Tmp++)
                               {
-                                TmpL |=  (ULONG)UartPort[Port].InBuffer[Tmp] << (8 * Tmp);
+                                TmpL |= (ULONG) UartPort[Port].InBuffer[Tmp]
+                                    << (8 * Tmp);
                               }
-                              *((ULONG*)&TypeData[Port][Mode].PctMin)  =  TmpL;
-                              TmpL  =  0;
-                              for (Tmp = 0;(Tmp < (UartPort[Port].InLength - 4)) && (Tmp < 4);Tmp++)
+                              *((ULONG*) &TypeData[Port][Mode].PctMin) = TmpL;
+                              TmpL = 0;
+                              for (Tmp = 0;
+                                  (Tmp < (UartPort[Port].InLength - 4))
+                                      && (Tmp < 4); Tmp++)
                               {
-                                TmpL |=  (ULONG)UartPort[Port].InBuffer[Tmp + 4] << (8 * Tmp);
+                                TmpL |= (ULONG) UartPort[Port].InBuffer[Tmp + 4]
+                                    << (8 * Tmp);
                               }
-                              *((ULONG*)&TypeData[Port][Mode].PctMax)  =  TmpL;
+                              *((ULONG*) &TypeData[Port][Mode].PctMax) = TmpL;
 
-                              if (TypeData[Port][Mode].Mode == GET_MODE(UartPort[Port].Cmd))
+                              if (TypeData[Port][Mode].Mode
+                                  == GET_MODE(UartPort[Port].Cmd))
                               { // Mode valid
 
                                 if ((UartPort[Port].InfoData & INFODATA_INFO_PCT))
                                 { // Pct already given
 
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                   snprintf(UartBuffer,UARTBUFFERSIZE," ## %d PCT ALREADY GIVEN\r\n",Port);
                                   UartWrite(UartBuffer);
-  #endif
-                                  UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                  UartPort[Port].State = UART_INFO_ERROR;
                                 }
                                 else
                                 {
-  #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                                   snprintf(UartBuffer,UARTBUFFERSIZE,"    %d PCT = Min..Max\r\n",Port);
                                   UartWrite(UartBuffer);
-  #endif
-                                  UartPort[Port].InfoData |=  INFODATA_INFO_PCT;
+#endif
+                                  UartPort[Port].InfoData |= INFODATA_INFO_PCT;
                                 }
                               }
                               else
                               { // Mode invalid
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                 snprintf(UartBuffer,UARTBUFFERSIZE," f  %d PCT = Min..Max\r\n",Port);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                UartPort[Port].State = UART_INFO_ERROR;
                               }
                             }
                             break;
 
-                            case INFO_SI :
+                          case INFO_SI:
                             { // SI unit scaling values
 
-                              TmpL  =  0;
-                              for (Tmp = 0;(Tmp < UartPort[Port].InLength) && (Tmp < 4);Tmp++)
+                              TmpL = 0;
+                              for (Tmp = 0;
+                                  (Tmp < UartPort[Port].InLength) && (Tmp < 4);
+                                  Tmp++)
                               {
-                                TmpL |=  (ULONG)UartPort[Port].InBuffer[Tmp] << (8 * Tmp);
+                                TmpL |= (ULONG) UartPort[Port].InBuffer[Tmp]
+                                    << (8 * Tmp);
                               }
-                              *((ULONG*)&TypeData[Port][Mode].SiMin)  =  TmpL;
-                              TmpL  =  0;
-                              for (Tmp = 0;(Tmp < (UartPort[Port].InLength - 4)) && (Tmp < 4);Tmp++)
+                              *((ULONG*) &TypeData[Port][Mode].SiMin) = TmpL;
+                              TmpL = 0;
+                              for (Tmp = 0;
+                                  (Tmp < (UartPort[Port].InLength - 4))
+                                      && (Tmp < 4); Tmp++)
                               {
-                                TmpL |=  (ULONG)UartPort[Port].InBuffer[Tmp + 4] << (8 * Tmp);
+                                TmpL |= (ULONG) UartPort[Port].InBuffer[Tmp + 4]
+                                    << (8 * Tmp);
                               }
-                              *((ULONG*)&TypeData[Port][Mode].SiMax)  =  TmpL;
+                              *((ULONG*) &TypeData[Port][Mode].SiMax) = TmpL;
 
-                              if (TypeData[Port][Mode].Mode == GET_MODE(UartPort[Port].Cmd))
+                              if (TypeData[Port][Mode].Mode
+                                  == GET_MODE(UartPort[Port].Cmd))
                               { // Mode valid
 
                                 if ((UartPort[Port].InfoData & INFODATA_INFO_SI))
                                 { // Si already given
 
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                   snprintf(UartBuffer,UARTBUFFERSIZE," ## %d SI ALREADY GIVEN\r\n",Port);
                                   UartWrite(UartBuffer);
-  #endif
-                                  UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                  UartPort[Port].State = UART_INFO_ERROR;
                                 }
                                 else
                                 {
-  #ifdef HIGHDEBUG
+#ifdef HIGHDEBUG
                                   snprintf(UartBuffer,UARTBUFFERSIZE,"    %d SI  = Min..Max\r\n",Port);
                                   UartWrite(UartBuffer);
-  #endif
-                                  UartPort[Port].InfoData |=  INFODATA_INFO_SI;
+#endif
+                                  UartPort[Port].InfoData |= INFODATA_INFO_SI;
                                 }
                               }
                               else
                               { // Mode invalid
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                 snprintf(UartBuffer,UARTBUFFERSIZE," f  %d SI  = Min..Max\r\n",Port);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                UartPort[Port].State = UART_INFO_ERROR;
                               }
                             }
                             break;
 
-                            case INFO_SYMBOL :
+                          case INFO_SYMBOL:
                             { // Presentation format
 
-                              if ((UartPort[Port].InfoData & INFODATA_INFO_SYMBOL))
+                              if ((UartPort[Port].InfoData
+                                  & INFODATA_INFO_SYMBOL))
                               { // Symbol already given
 
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                 snprintf(UartBuffer,UARTBUFFERSIZE," ## %d SYMBOL ALREADY GIVEN\r\n",Port);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                UartPort[Port].State = UART_INFO_ERROR;
                               }
                               else
                               {
-                                snprintf((char*)TypeData[Port][Mode].Symbol,SYMBOL_LENGTH + 1,"%s",(char*)UartPort[Port].InBuffer);
-  #ifdef HIGHDEBUG
+                                snprintf((char*) TypeData[Port][Mode].Symbol,
+                                    SYMBOL_LENGTH + 1, "%s",
+                                    (char*) UartPort[Port].InBuffer);
+#ifdef HIGHDEBUG
                                 snprintf(UartBuffer,UARTBUFFERSIZE,"    %d SYMBOL = %s\r\n",Port,TypeData[Port][Mode].Symbol);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].InfoData |=  INFODATA_INFO_SYMBOL;
+#endif
+                                UartPort[Port].InfoData |= INFODATA_INFO_SYMBOL;
                               }
                             }
                             break;
 
-                            case INFO_FORMAT :
+                          case INFO_FORMAT:
                             { // Data sets and format
 
-                              if ((UartPort[Port].InfoData & INFODATA_INFO_FORMAT))
+                              if ((UartPort[Port].InfoData
+                                  & INFODATA_INFO_FORMAT))
                               { // Format already given
 
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                 snprintf(UartBuffer,UARTBUFFERSIZE," ## %d FORMAT ALREADY GIVEN\r\n",Port);
                                 UartWrite(UartBuffer);
-  #endif
-                                UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                UartPort[Port].State = UART_INFO_ERROR;
                               }
                               else
                               {
-                                TypeData[Port][Mode].DataSets  =  UartPort[Port].InBuffer[0];
-                                TypeData[Port][Mode].Format    =  UartPort[Port].InBuffer[1];
-
+                                TypeData[Port][Mode].DataSets =
+                                    UartPort[Port].InBuffer[0];
+                                TypeData[Port][Mode].Format =
+                                    UartPort[Port].InBuffer[1];
 
                                 if (TypeData[Port][Mode].DataSets > 0)
                                 { // Data sets valid
@@ -3042,83 +3031,97 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                                   { // Modes left
 
                                     UartPort[Port].Types--;
-                                    if (TypeData[Port][Mode].Mode == GET_MODE(UartPort[Port].Cmd))
+                                    if (TypeData[Port][Mode].Mode
+                                        == GET_MODE(UartPort[Port].Cmd))
                                     { // Mode valid
 
                                       if (UartPort[Port].InLength >= 4)
                                       { // Figures and decimals present
 
-                                        UartPort[Port].InfoData |=  INFODATA_INFO_FORMAT;
+                                        UartPort[Port].InfoData |=
+                                            INFODATA_INFO_FORMAT;
 
-                                        if ((UartPort[Port].InfoData & INFODATA_NEEDED) == INFODATA_NEEDED)
+                                        if ((UartPort[Port].InfoData
+                                            & INFODATA_NEEDED)
+                                            == INFODATA_NEEDED)
                                         {
-                                          snprintf((char*)TypeData[Port][Mode].Name,TYPE_NAME_LENGTH + 1,"%s",(char*)UartPort[Port].Name);
+                                          snprintf(
+                                              (char*) TypeData[Port][Mode].Name,
+                                              TYPE_NAME_LENGTH + 1, "%s",
+                                              (char*) UartPort[Port].Name);
 
-                                          TypeData[Port][Mode].Type        =  UartPort[Port].Type;
-                                          TypeData[Port][Mode].Connection  =  CONN_INPUT_UART;
-                                          TypeData[Port][Mode].Views       =  UartPort[Port].Views;
+                                          TypeData[Port][Mode].Type =
+                                              UartPort[Port].Type;
+                                          TypeData[Port][Mode].Connection =
+                                              CONN_INPUT_UART;
+                                          TypeData[Port][Mode].Views =
+                                              UartPort[Port].Views;
 
-                                          TypeData[Port][Mode].Figures     =  UartPort[Port].InBuffer[2];
-                                          TypeData[Port][Mode].Decimals    =  UartPort[Port].InBuffer[3];
+                                          TypeData[Port][Mode].Figures =
+                                              UartPort[Port].InBuffer[2];
+                                          TypeData[Port][Mode].Decimals =
+                                              UartPort[Port].InBuffer[3];
 
 //!<  \todo IR seeker hack
                                           if (TypeData[Port][Mode].Type == 33)
                                           {
-                                            TypeData[Port][Mode].InvalidTime  =  1100;
+                                            TypeData[Port][Mode].InvalidTime =
+                                                1100;
                                           }
 
-                                          Changed[Port][Mode]              =  1;
-  #ifdef HIGHDEBUG
+                                          Changed[Port][Mode] = 1;
+#ifdef HIGHDEBUG
                                           snprintf(UartBuffer,UARTBUFFERSIZE,"    %d FORMAT = %u * %u  %u.%u\r\n",Port,TypeData[Port][Mode].DataSets,TypeData[Port][Mode].Format,TypeData[Port][Mode].Figures,TypeData[Port][Mode].Decimals);
                                           UartWrite(UartBuffer);
-  #endif
+#endif
                                         }
                                         else
                                         { // Not enough info data given
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                           snprintf(UartBuffer,UARTBUFFERSIZE," ## %d NOT ENOUGH INFO GIVEN\r\n",Port);
                                           UartWrite(UartBuffer);
-  #endif
-                                          UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                          UartPort[Port].State =
+                                              UART_INFO_ERROR;
 
                                         }
                                       }
                                       else
                                       { // Format invalid
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                         snprintf(UartBuffer,UARTBUFFERSIZE," ## %d FORMAT ERROR\r\n",Port);
                                         UartWrite(UartBuffer);
-  #endif
-                                        UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                        UartPort[Port].State = UART_INFO_ERROR;
 
                                       }
                                     }
                                     else
                                     { // Mode invalid
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                       snprintf(UartBuffer,UARTBUFFERSIZE," f  %d FORMAT = %u * %u  %u.%u\r\n",Port,TypeData[Port][Mode].DataSets,TypeData[Port][Mode].Format,TypeData[Port][Mode].Figures,TypeData[Port][Mode].Decimals);
                                       UartWrite(UartBuffer);
-  #endif
-                                      UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                      UartPort[Port].State = UART_INFO_ERROR;
                                     }
                                   }
                                   else
                                   { // No more modes left
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                     snprintf(UartBuffer,UARTBUFFERSIZE," ## %d TYPES ERROR\r\n",Port);
                                     UartWrite(UartBuffer);
-  #endif
-                                    UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                    UartPort[Port].State = UART_INFO_ERROR;
 
                                   }
                                 }
                                 else
                                 { // Data sets invalid
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                                   snprintf(UartBuffer,UARTBUFFERSIZE," f  %d FORMAT = %u * %u  %u.%u\r\n",Port,TypeData[Port][Mode].DataSets,TypeData[Port][Mode].Format,TypeData[Port][Mode].Figures,TypeData[Port][Mode].Decimals);
                                   UartWrite(UartBuffer);
-  #endif
-                                  UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                                  UartPort[Port].State = UART_INFO_ERROR;
                                 }
                               }
                             }
@@ -3134,76 +3137,79 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 
                   if (UartPort[Port].Type == UartPortDefault.Type)
                   {
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                     snprintf(UartBuffer,UARTBUFFERSIZE," ## %d TYPE ERROR\r\n",Port);
                     UartWrite(UartBuffer);
-  #endif
-                    UartPort[Port].State  =  UART_INFO_ERROR;
+#endif
+                    UartPort[Port].State = UART_INFO_ERROR;
                   }
                 }
                 break;
 
-  //** ERRORS *******************************************************************
+                //** ERRORS *******************************************************************
 
-                case UART_CMD_ERROR :
+              case UART_CMD_ERROR:
                 {
-                  UartPort[Port].State  =  UART_ERROR;
+                  UartPort[Port].State = UART_ERROR;
                 }
                 break;
 
-                case UART_INFO_ERROR :
+              case UART_INFO_ERROR:
                 {
-                  UartPort[Port].State  =  UART_ERROR;
+                  UartPort[Port].State = UART_ERROR;
                 }
                 break;
 
-                default :
+              default:
                 {
-                  UartPort[Port].State  =  UART_MESSAGE_START;
+                  UartPort[Port].State = UART_MESSAGE_START;
                 }
                 break;
 
               }
 
-  //** END OF INFORMATIONS ******************************************************
+              //** END OF INFORMATIONS ******************************************************
 
-              UartPort[Port].Check ^=  Byte;
+              UartPort[Port].Check ^= Byte;
             }
           }
           break;
 
-  //** DATA *********************************************************************
+          //** DATA *********************************************************************
 
-          case UART_DATA :
+        case UART_DATA:
           { // Get device data
 
-            UartPort[Port].InLength   =  UartPortReadData(Port,&UartPort[Port].Cmd,TmpBuffer,&UartPort[Port].Check,&CrcError);
+            UartPort[Port].InLength = UartPortReadData(Port,
+                &UartPort[Port].Cmd, TmpBuffer, &UartPort[Port].Check,
+                &CrcError);
             if (UartPort[Port].InLength)
             {
               //!<  \todo Color sensor hack (wrong checksum in mode 4 data)
-             if ((UartPort[Port].Type == 29) && (GET_MODE(UartPort[Port].Cmd) == 4))
-             {
-               CrcError  =  0;
-             }
+              if ((UartPort[Port].Type == 29)
+                  && (GET_MODE(UartPort[Port].Cmd) == 4))
+              {
+                CrcError = 0;
+              }
 
               if (!CrcError)
               {
                 if (UartPort[Port].Initialised == 0)
                 {
-                  UartPort[Port].Initialised  =  1;
+                  UartPort[Port].Initialised = 1;
                 }
-                if (!((*pUart).Status[Port]  &  UART_PORT_CHANGED))
+                if (!((*pUart).Status[Port] & UART_PORT_CHANGED))
                 {
                   if (UartPort[Port].Mode == GET_MODE(UartPort[Port].Cmd))
                   {
                     if (!((*pUart).Status[Port] & UART_DATA_READY))
                     {
-                      (*pUart).Status[Port] |=  UART_DATA_READY;
+                      (*pUart).Status[Port] |= UART_DATA_READY;
 
-  #ifdef DEBUG_TRACE_MODE_CHANGE
+#ifdef DEBUG_TRACE_MODE_CHANGE
                       snprintf(UartBuffer,UARTBUFFERSIZE,"d_uart %d   State machine: mode changed to  %d\n",Port,UartPort[Port].Mode);
                       UartWrite(UartBuffer);
-  #endif
+#endif
                     }
 
 #ifdef DEBUG_TRACE_US
@@ -3211,8 +3217,8 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                     {
                       if (GET_MODE(UartPort[Port].Cmd) == 1)
                       {
-                        In  =  (UWORD)TmpBuffer[0];
-                        In |=  (UWORD)TmpBuffer[1] << 8;
+                        In = (UWORD)TmpBuffer[0];
+                        In |= (UWORD)TmpBuffer[1] << 8;
 
                         if (In > 1000)
                         {
@@ -3238,36 +3244,36 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                     }
 #endif
 
-  #ifndef DISABLE_FAST_DATALOG_BUFFER
+#ifndef DISABLE_FAST_DATALOG_BUFFER
 
+                    memcpy((void*) (*pUart).Raw[Port][(*pUart).LogIn[Port]],
+                        (void*) TmpBuffer, UART_DATA_LENGTH);
 
-                    memcpy((void*)(*pUart).Raw[Port][(*pUart).LogIn[Port]],(void*)TmpBuffer,UART_DATA_LENGTH);
-
-                    (*pUart).Actual[Port]  =  (*pUart).LogIn[Port];
-                    (*pUart).Repeat[Port][(*pUart).Actual[Port]]  =  0;
+                    (*pUart).Actual[Port] = (*pUart).LogIn[Port];
+                    (*pUart).Repeat[Port][(*pUart).Actual[Port]] = 0;
 
                     if (++((*pUart).LogIn[Port]) >= DEVICE_LOGBUF_SIZE)
                     {
-                      (*pUart).LogIn[Port]      =  0;
+                      (*pUart).LogIn[Port] = 0;
                     }
-  #else
+#else
                     memcpy((void*)(*pUart).Raw[Port],(void*)TmpBuffer,UART_DATA_LENGTH);
-  #endif
+#endif
                     if (UartPort[Port].DataErrors)
                     {
                       UartPort[Port].DataErrors--;
                     }
-                    UartPort[Port].DataOk       =  1;
+                    UartPort[Port].DataOk = 1;
                   }
                   else
                   {
-                    UartPort[Port].ChangeMode   =  1;
+                    UartPort[Port].ChangeMode = 1;
                   }
                 }
               }
               else
               {
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                 snprintf(UartBuffer,UARTBUFFERSIZE," c  %d %02X[",Port,UartPort[Port].Cmd & 0xFF);
                 UartWrite(UartBuffer);
 
@@ -3278,23 +3284,23 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                 }
                 snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].Check & 0xFF);
                 UartWrite(UartBuffer);
-  #endif
-  #ifndef DISABLE_UART_DATA_ERROR
+#endif
+#ifndef DISABLE_UART_DATA_ERROR
                 if (++UartPort[Port].DataErrors >= UART_ALLOWABLE_DATA_ERRORS)
                 {
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                   snprintf(UartBuffer,UARTBUFFERSIZE," ## %d No valid data in %d messages\r\n",Port,UartPort[Port].DataErrors);
                   UartWrite(UartBuffer);
-  #endif
-                  UartPort[Port].State      =  UART_DATA_ERROR;
+#endif
+                  UartPort[Port].State = UART_DATA_ERROR;
                 }
-  #endif
+#endif
               }
-  #ifdef DEBUG_TRACE_ANGLE
+#ifdef DEBUG_TRACE_ANGLE
               if (Port == 1)
               {
-                Angle  =  (UWORD)(*pUart).Raw[Port][0];
-                Angle |=  (UWORD)(*pUart).Raw[Port][1] << 8;
+                Angle = (UWORD)(*pUart).Raw[Port][0];
+                Angle |= (UWORD)(*pUart).Raw[Port][1] << 8;
 
                 if (Angle > 50)
                 {
@@ -3318,12 +3324,12 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                   printk(UartBuffer);
                 }
               }
-  #endif
+#endif
 
-  #ifdef DEBUG
+#ifdef DEBUG
               if (ShowTimer[Port] >= (UART_SHOW_TIME / UART_TIMER_RESOLUTION))
               {
-                ShowTimer[Port]  =  0;
+                ShowTimer[Port] = 0;
                 if (CrcError)
                 {
                   snprintf(UartBuffer,UARTBUFFERSIZE," c  %d %02X[",Port,UartPort[Port].Cmd & 0xFF);
@@ -3342,7 +3348,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                 snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].Check & 0xFF);
                 UartWrite(UartBuffer);
               }
-  #endif
+#endif
             }
 
             if (UartPort[Port].ChangeMode)
@@ -3351,8 +3357,8 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
               if (UartPort[Port].OutPointer >= UartPort[Port].OutLength)
               { // Transmitter ready
 
-  #ifdef DEBUG
-                ShowTimer[Port]  =  0;
+#ifdef DEBUG
+                ShowTimer[Port] = 0;
                 if (CrcError)
                 {
                   snprintf(UartBuffer,UARTBUFFERSIZE," c  %d %02X[",Port,UartPort[Port].Cmd & 0xFF);
@@ -3370,17 +3376,18 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                 }
                 snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].Check & 0xFF);
                 UartWrite(UartBuffer);
-  #endif
-                UartPort[Port].Cmd            =  UartPort[Port].Mode;
-                UartPort[Port].OutBuffer[0]   =  MAKE_CMD_COMMAND(CMD_SELECT,0);
-                UartPort[Port].OutBuffer[1]   =  UartPort[Port].Mode;
-                UartPort[Port].OutBuffer[2]   =  0xFF ^ UartPort[Port].OutBuffer[0] ^ UartPort[Port].OutBuffer[1];
-                UartPort[Port].OutPointer     =  0;
-                UartPort[Port].OutLength      =  3;
+#endif
+                UartPort[Port].Cmd = UartPort[Port].Mode;
+                UartPort[Port].OutBuffer[0] = MAKE_CMD_COMMAND(CMD_SELECT, 0);
+                UartPort[Port].OutBuffer[1] = UartPort[Port].Mode;
+                UartPort[Port].OutBuffer[2] = 0xFF ^ UartPort[Port].OutBuffer[0]
+                    ^ UartPort[Port].OutBuffer[1];
+                UartPort[Port].OutPointer = 0;
+                UartPort[Port].OutLength = 3;
 
-                UartPort[Port].ChangeMode  =  0;
+                UartPort[Port].ChangeMode = 0;
 
-  #ifdef DEBUG_TRACE_MODE_CHANGE
+#ifdef DEBUG_TRACE_MODE_CHANGE
                 snprintf(UartBuffer,UARTBUFFERSIZE," WR %d %02X[",Port,UartPort[Port].OutBuffer[0]);
                 UartWrite(UartBuffer);
 
@@ -3391,49 +3398,50 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                 }
                 snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].OutBuffer[Tmp] & 0xFF);
                 UartWrite(UartBuffer);
-  #endif
+#endif
               }
               (*pUart).Status[Port] &= ~UART_DATA_READY;
             }
-            if (++UartPort[Port].WatchDog >= (UART_WATCHDOG_TIME / UART_TIMER_RESOLUTION))
+            if (++UartPort[Port].WatchDog
+                >= (UART_WATCHDOG_TIME / UART_TIMER_RESOLUTION))
             { // Try to service watch dog
 
               if (UartPort[Port].OutPointer >= UartPort[Port].OutLength)
               { // Transmitter ready
 
-                UartPort[Port].WatchDog       =  0;
+                UartPort[Port].WatchDog = 0;
 
                 if (!UartPort[Port].DataOk)
                 { // No ok data since last watch dog service
 
-  #ifndef DISABLE_UART_DATA_ERROR
+#ifndef DISABLE_UART_DATA_ERROR
                   if (++UartPort[Port].DataErrors >= UART_ALLOWABLE_DATA_ERRORS)
                   {
-  #ifdef DEBUG_D_UART_ERROR
+#ifdef DEBUG_D_UART_ERROR
                     snprintf(UartBuffer,UARTBUFFERSIZE," ## %d No valid data in %d services\r\n",Port,UART_ALLOWABLE_DATA_ERRORS);
                     UartWrite(UartBuffer);
-  #endif
-                    UartPort[Port].State        =  UART_DATA_ERROR;
+#endif
+                    UartPort[Port].State = UART_DATA_ERROR;
                   }
                   else
                   {
-                    UartPort[Port].DataOk       =  1;
+                    UartPort[Port].DataOk = 1;
                   }
-  #else
-                  UartPort[Port].DataOk         =  1;
-  #endif
+#else
+                  UartPort[Port].DataOk = 1;
+#endif
                 }
                 if (UartPort[Port].DataOk)
                 {
-                  UartPort[Port].DataOk         =  0;
+                  UartPort[Port].DataOk = 0;
 
-                  UartPort[Port].OutBuffer[0]   =  BYTE_NACK;
-                  UartPort[Port].OutPointer     =  0;
-                  UartPort[Port].OutLength      =  1;
-  #ifdef DEBUG
+                  UartPort[Port].OutBuffer[0] = BYTE_NACK;
+                  UartPort[Port].OutPointer = 0;
+                  UartPort[Port].OutLength = 1;
+#ifdef DEBUG
                   snprintf(UartBuffer,UARTBUFFERSIZE," WD %d %02X\r\n",Port,UartPort[Port].OutBuffer[0]);
                   UartWrite(UartBuffer);
-  #endif
+#endif
                 }
               }
             }
@@ -3445,41 +3453,43 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
               { // Transmitter ready
 
                 // convert length to length code
-                Byte  =  0;
-                Tmp  =  CONVERT_LENGTH(Byte);
-                while ((Tmp < UART_DATA_LENGTH) && (Tmp < (*pUart).OutputLength[Port]))
+                Byte = 0;
+                Tmp = CONVERT_LENGTH(Byte);
+                while ((Tmp < UART_DATA_LENGTH)
+                    && (Tmp < (*pUart).OutputLength[Port]))
                 {
                   Byte++;
-                  Tmp  =  CONVERT_LENGTH(Byte);
+                  Tmp = CONVERT_LENGTH(Byte);
                 }
 
-                Chksum    =  0xFF;
+                Chksum = 0xFF;
 
-                UartPort[Port].OutBuffer[0]  =  MAKE_CMD_COMMAND(CMD_WRITE,Byte);
-                Chksum                      ^=  UartPort[Port].OutBuffer[0];
+                UartPort[Port].OutBuffer[0] = MAKE_CMD_COMMAND(CMD_WRITE, Byte);
+                Chksum ^= UartPort[Port].OutBuffer[0];
 
-                Pointer   =  0;
+                Pointer = 0;
                 while (Pointer < Tmp)
                 {
                   if (Pointer < (*pUart).OutputLength[Port])
                   {
-                    UartPort[Port].OutBuffer[1 + Pointer]  =  (*pUart).Output[Port][Pointer];
+                    UartPort[Port].OutBuffer[1 + Pointer] =
+                        (*pUart).Output[Port][Pointer];
                   }
                   else
                   {
-                    UartPort[Port].OutBuffer[1 + Pointer]  =  0;
+                    UartPort[Port].OutBuffer[1 + Pointer] = 0;
                   }
-                  Chksum ^=  UartPort[Port].OutBuffer[1 + Pointer];
+                  Chksum ^= UartPort[Port].OutBuffer[1 + Pointer];
                   Pointer++;
 
                 }
-                UartPort[Port].OutBuffer[1 + Pointer]   =  Chksum;
-                UartPort[Port].OutPointer               =  0;
-                UartPort[Port].OutLength                =  Tmp + 2;
+                UartPort[Port].OutBuffer[1 + Pointer] = Chksum;
+                UartPort[Port].OutPointer = 0;
+                UartPort[Port].OutLength = Tmp + 2;
 
-                WriteRequest[Port]                      =  0;
-                (*pUart).Status[Port]                  &= ~UART_WRITE_REQUEST;
-  #ifdef DEBUG
+                WriteRequest[Port] = 0;
+                (*pUart).Status[Port] &= ~UART_WRITE_REQUEST;
+#ifdef DEBUG
                 snprintf(UartBuffer,UARTBUFFERSIZE," WR %d %02X[",Port,UartPort[Port].OutBuffer[0]);
                 UartWrite(UartBuffer);
 
@@ -3490,125 +3500,128 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
                 }
                 snprintf(UartBuffer,UARTBUFFERSIZE,"]%02X\r\n",UartPort[Port].OutBuffer[Tmp] & 0xFF);
                 UartWrite(UartBuffer);
-  #endif
+#endif
               }
             }
 
-  #ifndef DISABLE_FAST_DATALOG_BUFFER
+#ifndef DISABLE_FAST_DATALOG_BUFFER
             ((*pUart).Repeat[Port][(*pUart).Actual[Port]])++;
-  #endif
+#endif
           }
           break;
 
-          case UART_ACK_WAIT :
+        case UART_ACK_WAIT:
           {
-            if (++(UartPort[Port].Timer) >= (UART_ACK_DELAY / UART_TIMER_RESOLUTION))
+            if (++(UartPort[Port].Timer)
+                >= (UART_ACK_DELAY / UART_TIMER_RESOLUTION))
             {
-              (*pUart).Status[Port]  |=  UART_PORT_CHANGED;
-              UartPortSend(Port,BYTE_ACK);
-              UartPort[Port].Timer    =  0;
-              UartPort[Port].State    =  UART_ACK_INFO;
+              (*pUart).Status[Port] |= UART_PORT_CHANGED;
+              UartPortSend(Port, BYTE_ACK);
+              UartPort[Port].Timer = 0;
+              UartPort[Port].State = UART_ACK_INFO;
 #ifdef DEBUG_D_UART_ERROR
               snprintf(UartBuffer,UARTBUFFERSIZE,"    %d Type %-3d has changed modes: ",Port,TypeData[Port][0].Type);
               UartWrite(UartBuffer);
               for (Mode = 0;Mode < MAX_DEVICE_MODES;Mode++)
               {
-                UartBuffer[Mode]  =  Changed[Port][Mode] + '0';
+                UartBuffer[Mode] = Changed[Port][Mode] + '0';
               }
-              UartBuffer[Mode++]  =  '\r';
-              UartBuffer[Mode++]  =  '\n';
-              UartBuffer[Mode]    =  0;
+              UartBuffer[Mode++] = '\r';
+              UartBuffer[Mode++] = '\n';
+              UartBuffer[Mode] = 0;
               UartWrite(UartBuffer);
 #endif
             }
           }
           break;
 
-          case UART_ACK_INFO :
+        case UART_ACK_INFO:
           {
-            if (++(UartPort[Port].Timer) >= (UART_CHANGE_BITRATE_DELAY / UART_TIMER_RESOLUTION))
+            if (++(UartPort[Port].Timer)
+                >= (UART_CHANGE_BITRATE_DELAY / UART_TIMER_RESOLUTION))
             {
-              UartPort[Port].DataOk       =  1;
-              UartPort[Port].DataErrors   =  0;
-              UartPort[Port].Mode         =  0;
-              UartPort[Port].BitRate      =  UartPort[Port].BitRateMax;
-              UartPortSetup(Port,UartPort[Port].BitRate);
-              UartPort[Port].WatchDog     =  (UART_WATCHDOG_TIME / UART_TIMER_RESOLUTION);
-              UartPort[Port].State        =  UART_DATA;
+              UartPort[Port].DataOk = 1;
+              UartPort[Port].DataErrors = 0;
+              UartPort[Port].Mode = 0;
+              UartPort[Port].BitRate = UartPort[Port].BitRateMax;
+              UartPortSetup(Port, UartPort[Port].BitRate);
+              UartPort[Port].WatchDog = (UART_WATCHDOG_TIME
+                  / UART_TIMER_RESOLUTION);
+              UartPort[Port].State = UART_DATA;
             }
           }
           break;
 
-          case UART_INIT_RAW:
+        case UART_INIT_RAW:
           {
             UartPortDisable(Port);
-            UartPort[Port]                  =  UartPortDefault;
+            UartPort[Port] = UartPortDefault;
             UartPortEnable(Port);
-            UartPort[Port].BitRate      =  115200;
-            UartPortSetup(Port,UartPort[Port].BitRate);
-            for (Tmp = 0;Tmp < MAX_DEVICE_MODES;Tmp++)
+            UartPort[Port].BitRate = 115200;
+            UartPortSetup(Port, UartPort[Port].BitRate);
+            for (Tmp = 0; Tmp < MAX_DEVICE_MODES; Tmp++)
             {
-              TypeData[Port][Tmp]           =  TypeDefaultUart[0];
-              Changed[Port][Tmp]            =  0;
+              TypeData[Port][Tmp] = TypeDefaultUart[0];
+              Changed[Port][Tmp] = 0;
             }
-    #ifndef DISABLE_FAST_DATALOG_BUFFER
-            (*pUart).Actual[Port]           =  0;
-            (*pUart).LogIn[Port]            =  0;
-    #endif
+#ifndef DISABLE_FAST_DATALOG_BUFFER
+            (*pUart).Actual[Port] = 0;
+            (*pUart).LogIn[Port] = 0;
+#endif
             UartPortFlush(Port);
-            TypeData[Port][0]           =  TypeDefaultUart[1];
-            UartPort[Port].State        =  UART_RAW;
-            Changed[Port][0]            =  1;
-            UartPort[Port].Mode         =  UART_MODE_RAW;
-            (*pUart).Status[Port]       =  (UART_DATA_READY);
-            UartPort[Port].Initialised  =  1;
+            TypeData[Port][0] = TypeDefaultUart[1];
+            UartPort[Port].State = UART_RAW;
+            Changed[Port][0] = 1;
+            UartPort[Port].Mode = UART_MODE_RAW;
+            (*pUart).Status[Port] = (UART_DATA_READY);
+            UartPort[Port].Initialised = 1;
           }
           break;
 
-          case UART_RAW:
+        case UART_RAW:
           {
 
           }
           break;
 
-          case UART_TERMINAL :
+        case UART_TERMINAL:
           {
           }
           break;
 
-          case UART_DATA_ERROR :
+        case UART_DATA_ERROR:
           {
-            UartPort[Port].State  =  UART_ERROR;
+            UartPort[Port].State = UART_ERROR;
           }
           break;
 
-          case UART_ERROR :
+        case UART_ERROR:
           {
           }
           break;
 
-          case UART_EXIT :
+        case UART_EXIT:
           {
             UartPortDisable(Port);
-            UartPort[Port]                          =  UartPortDefault;
+            UartPort[Port] = UartPortDefault;
 
-
-            for (Tmp = 0;Tmp < MAX_DEVICE_MODES;Tmp++)
+            for (Tmp = 0; Tmp < MAX_DEVICE_MODES; Tmp++)
             {
-              TypeData[Port][Tmp].Name[0]           =  0;
-              TypeData[Port][Tmp].Type              =  0;
-              Changed[Port][Tmp]                    =  0;
+              TypeData[Port][Tmp].Name[0] = 0;
+              TypeData[Port][Tmp].Type = 0;
+              Changed[Port][Tmp] = 0;
             }
-            (*pUart).Status[Port]                   =  0;
+            (*pUart).Status[Port] = 0;
 
-            UartPort[Port].State                    =  UART_IDLE;
+            UartPort[Port].State = UART_IDLE;
           }
           break;
 
         }
         if (UartPort[Port].OutPointer < UartPort[Port].OutLength)
         {
-          if (UartPortSend(Port,UartPort[Port].OutBuffer[UartPort[Port].OutPointer]))
+          if (UartPortSend(Port,
+              UartPort[Port].OutBuffer[UartPort[Port].OutPointer]))
           {
             UartPort[Port].OutPointer++;
           }
@@ -3620,44 +3633,45 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
         switch (UartPort[Port].State)
         { // Test state machine
 
-          case UART_IDLE :
+        case UART_IDLE:
           { // Port inactive
 
           }
           break;
 
-          case UART_INIT :
+        case UART_INIT:
           { // Initialise port hardware
 
             UartPortDisable(Port);
-            PUARTFloat(Port,INPUT_UART_PIN5);
-            PUARTFloat(Port,INPUT_UART_PIN6);
-            UartPort[Port].State        =  UART_ENABLE;
+            PUARTFloat(Port, INPUT_UART_PIN5);
+            PUARTFloat(Port, INPUT_UART_PIN6);
+            UartPort[Port].State = UART_ENABLE;
           }
           break;
 
-          case UART_ENABLE :
+        case UART_ENABLE:
           { // Initialise port variables
 
             UartPortEnable(Port);
-            UartPortSetup(Port,UartPort[Port].BitRate);
-            (*pUart).Status[Port]           =  0;
+            UartPortSetup(Port, UartPort[Port].BitRate);
+            (*pUart).Status[Port] = 0;
             UartPortFlush(Port);
-            UartPort[Port].InPointer        =  0;
-            UartPort[Port].State            =  UART_MESSAGE_START;
+            UartPort[Port].InPointer = 0;
+            UartPort[Port].State = UART_MESSAGE_START;
           }
           break;
 
-          case UART_MESSAGE_START :
+        case UART_MESSAGE_START:
           {
             if (UartPort[Port].OutPointer < UartPort[Port].OutLength)
             {
-              if (UartPortSend(Port,UartPort[Port].OutBuffer[UartPort[Port].OutPointer]))
+              if (UartPortSend(Port,
+                  UartPort[Port].OutBuffer[UartPort[Port].OutPointer]))
               {
                 UartPort[Port].OutPointer++;
               }
             }
-            if (UartPortReceive(Port,&Byte))
+            if (UartPortReceive(Port, &Byte))
             {
 #ifdef HIGHDEBUG
               snprintf(UartBuffer,UARTBUFFERSIZE,"[0x%02X]\r\n",Byte);
@@ -3665,7 +3679,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 #endif
               if (UartPort[Port].InPointer < UART_BUFFER_SIZE)
               {
-                UartPort[Port].InBuffer[UartPort[Port].InPointer]  =  Byte;
+                UartPort[Port].InBuffer[UartPort[Port].InPointer] = Byte;
                 UartPort[Port].InPointer++;
               }
             }
@@ -3679,8 +3693,8 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 #ifdef HIGHDEBUG
       if (UartPort[Port].OldState != UartPort[Port].State)
       {
-        UartPort[Port].OldState    =  UartPort[Port].State;
-        if (UartPort[Port].State  != UART_ENABLE)
+        UartPort[Port].OldState = UartPort[Port].State;
+        if (UartPort[Port].State != UART_ENABLE)
         {
           snprintf(UartBuffer,UARTBUFFERSIZE,"    %d %s\r\n",Port,UartStateText[UartPort[Port].State]);
         }
@@ -3697,34 +3711,34 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
   return (HRTIMER_RESTART);
 }
 
-
-static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Request, unsigned long Pointer)
+static int Device1Ioctl(struct inode *pNode, struct file *File,
+    unsigned int Request, unsigned long Pointer)
 {
-  int     Result = 0;
+  int Result = 0;
   UARTCTL *pUartCtl;
-  DEVCON  DevCon;
-  DATA8   Port = 0;
-  DATA8   Mode;
+  DEVCON DevCon;
+  DATA8 Port = 0;
+  DATA8 Mode;
 
   switch (Request)
   {
 
-    case UART_SET_CONN :
+  case UART_SET_CONN:
     {
 
-      copy_from_user((void*)&DevCon,(void*)Pointer,sizeof(DEVCON));
+      copy_from_user((void*) &DevCon, (void*) Pointer, sizeof(DEVCON));
 
-      for (Port = 0;Port < INPUTS;Port++)
+      for (Port = 0; Port < INPUTS; Port++)
       {
         if (DevCon.Connection[Port] == CONN_INPUT_UART)
         {
           if (UartConfigured[Port] == 0)
           {
-            UartConfigured[Port]        =  1;
+            UartConfigured[Port] = 1;
             if (DevCon.Mode[Port] == UART_MODE_RAW)
               UartPort[Port].State = UART_INIT_RAW;
             else
-              UartPort[Port].State        =  UART_INIT;
+              UartPort[Port].State = UART_INIT;
           }
           else
           {
@@ -3736,9 +3750,9 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
                 snprintf(UartBuffer,UARTBUFFERSIZE,"d_uart %d   Device1Ioctl: Changing to    %c\r\n",Port,DevCon.Mode[Port] + '0');
                 UartWrite(UartBuffer);
 #endif
-                UartPort[Port].Mode         =  DevCon.Mode[Port];
-                UartPort[Port].ChangeMode   =  1;
-                (*pUart).Status[Port]      &= ~UART_DATA_READY;
+                UartPort[Port].Mode = DevCon.Mode[Port];
+                UartPort[Port].ChangeMode = 1;
+                (*pUart).Status[Port] &= ~UART_DATA_READY;
                 if (DevCon.Mode[Port] == UART_MODE_RAW)
                   UartPort[Port].State = UART_INIT_RAW;
               }
@@ -3750,8 +3764,8 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
           (*pUart).Status[Port] &= ~UART_DATA_READY;
           if (UartConfigured[Port])
           {
-            UartConfigured[Port]        =  0;
-            UartPort[Port].State        =  UART_EXIT;
+            UartConfigured[Port] = 0;
+            UartPort[Port].State = UART_EXIT;
           }
         }
       }
@@ -3759,11 +3773,11 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
     }
     break;
 
-    case UART_READ_MODE_INFO :
+  case UART_READ_MODE_INFO:
     {
-      pUartCtl  =  (UARTCTL*)Pointer;
-      Port      =  (*pUartCtl).Port;
-      Mode      =  (*pUartCtl).Mode;
+      pUartCtl = (UARTCTL*) Pointer;
+      Port = (*pUartCtl).Port;
+      Mode = (*pUartCtl).Mode;
 #ifdef DEBUG
       if (TypeData[Port][Mode].Name[0])
       {
@@ -3773,21 +3787,22 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
 #endif
       if ((Mode < MAX_DEVICE_MODES) && (Port < INPUTS))
       {
-        copy_to_user((void*)&(*pUartCtl).TypeData,(void*)&TypeData[Port][Mode],sizeof(TYPES));
+        copy_to_user((void*) &(*pUartCtl).TypeData,
+            (void*) &TypeData[Port][Mode], sizeof(TYPES));
         if (Changed[Port][Mode] == 0)
         {
-          (*pUartCtl).TypeData.Name[0]  =  0;
+          (*pUartCtl).TypeData.Name[0] = 0;
         }
-        Changed[Port][Mode]  =  0;
+        Changed[Port][Mode] = 0;
       }
     }
     break;
 
-    case UART_NACK_MODE_INFO :
+  case UART_NACK_MODE_INFO:
     {
-      pUartCtl  =  (UARTCTL*)Pointer;
-      Port      =  (*pUartCtl).Port;
-      Mode      =  (*pUartCtl).Mode;
+      pUartCtl = (UARTCTL*) Pointer;
+      Port = (*pUartCtl).Port;
+      Mode = (*pUartCtl).Mode;
 
 #ifdef DEBUG
       snprintf(UartBuffer,UARTBUFFERSIZE,"d_uart %d   Device1Ioctl: NACK    Type=%d Mode=%d\r\n",Port,TypeData[Port][Mode].Type,Mode);
@@ -3795,58 +3810,58 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
 #endif
       if ((Mode < MAX_DEVICE_MODES) && (Port < INPUTS))
       {
-        Changed[Port][Mode]  =  1;
+        Changed[Port][Mode] = 1;
       }
     }
     break;
 
-    case UART_CLEAR_CHANGED :
+  case UART_CLEAR_CHANGED:
     {
-      pUartCtl  =  (UARTCTL*)Pointer;
-      Port      =  (*pUartCtl).Port;
+      pUartCtl = (UARTCTL*) Pointer;
+      Port = (*pUartCtl).Port;
 
       (*pUart).Status[Port] &= ~UART_PORT_CHANGED;
     }
     break;
 
-    case UART_SET_CONFIG:
+  case UART_SET_CONFIG:
     {
-      UARTCONFIG *pConfig = (UARTCONFIG *)Pointer;
+      UARTCONFIG *pConfig = (UARTCONFIG *) Pointer;
       UartPort[pConfig->Port].BitRate = pConfig->BitRate;
       UartPortSetup(pConfig->Port, pConfig->BitRate);
     }
     break;
 
-    case UART_RAW_READ:
+  case UART_RAW_READ:
     {
-        UBYTE *pData = (UBYTE *)Pointer;
-        int max = pData[1];
-        int len = 0;
-        Port = pData[0];
-        while (len < max)
-        {
-          if (UartPortReceive(Port, pData + len + 2) == 0)
-              break;
-          len++;
-        }
-        Result = len;
+      UBYTE *pData = (UBYTE *) Pointer;
+      int max = pData[1];
+      int len = 0;
+      Port = pData[0];
+      while (len < max)
+      {
+        if (UartPortReceive(Port, pData + len + 2) == 0)
+          break;
+        len++;
+      }
+      Result = len;
     }
     break;
 
-    case UART_RAW_WRITE:
+  case UART_RAW_WRITE:
     {
-        UBYTE *pData = (UBYTE *)Pointer;
-        int max = pData[1];
-        int len = 0;
-        Port = pData[0];
-        while (len < max)
-        {
-            if (UartPortSend(Port, pData[len+2]) == 0)
-              break;//usleep_range(100, 500);
-            else
-              len++;
-        }
-        Result = len;
+      UBYTE *pData = (UBYTE *) Pointer;
+      int max = pData[1];
+      int len = 0;
+      Port = pData[0];
+      while (len < max)
+      {
+        if (UartPortSend(Port, pData[len + 2]) == 0)
+          break; //usleep_range(100, 500);
+        else
+          len++;
+      }
+      Result = len;
     }
     break;
   }
@@ -3856,65 +3871,65 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
 
 }
 
-
-static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
+static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
+    loff_t *Data)
 {
-  char    Buf[UART_DATA_LENGTH + 1];
-  DATA8   Port;
-  int     Lng     = 0;
+  char Buf[UART_DATA_LENGTH + 1];
+  DATA8 Port;
+  int Lng = 0;
 
   if (Count <= (UART_DATA_LENGTH + 1))
   {
-    copy_from_user(Buf,Buffer,Count);
+    copy_from_user(Buf, Buffer, Count);
 
-    Port  =  Buf[0];
+    Port = Buf[0];
     if (Port < INPUTS)
     {
-      Lng  =  1;
+      Lng = 1;
 
       while (Lng < Count)
       {
-        (*pUart).Output[Port][Lng - 1]  =  Buf[Lng];
+        (*pUart).Output[Port][Lng - 1] = Buf[Lng];
         Lng++;
       }
-      (*pUart).OutputLength[Port]   =  Lng - 1;
-      (*pUart).Status[Port]        |=  UART_WRITE_REQUEST;
-      WriteRequest[Port]            =  1;
+      (*pUart).OutputLength[Port] = Lng - 1;
+      (*pUart).Status[Port] |= UART_WRITE_REQUEST;
+      WriteRequest[Port] = 1;
     }
   }
   return (Lng);
 }
 
-
-static ssize_t Device1Read(struct file *File,char *Buffer,size_t Count,loff_t *Offset)
+static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
+    loff_t *Offset)
 {
-  int     Lng     = 0;
+  int Lng = 0;
 
 #ifdef DEBUG_UART_WRITE
   if (LogOutPointer != LogPointer)
   {
     while ((Count--) && (LogOutPointer != LogPointer))
     {
-      Buffer[Lng++]  =  LogPool[LogOutPointer];
-      Buffer[Lng]    =  0;
+      Buffer[Lng++] = LogPool[LogOutPointer];
+      Buffer[Lng] = 0;
 
       LogOutPointer++;
       if (LogOutPointer >= LOGPOOLSIZE)
       {
-        LogOutPointer  =  0;
+        LogOutPointer = 0;
       }
     }
   }
   if (Lng == 0)
   {
-    UartBuffer[0]  =  0x1B;
-    UartBuffer[1]  =  '[';
-    UartBuffer[2]  =  '2';
-    UartBuffer[3]  =  'J';
-    UartBuffer[4]  =  0x1B;
-    UartBuffer[5]  =  '[';
-    UartBuffer[6]  =  'H';
-    UartBuffer[7]  =  0;
+    UartBuffer[0] = 0x1B;
+    UartBuffer[1] = '[';
+    UartBuffer[2] = '2';
+    UartBuffer[3] = 'J';
+    UartBuffer[4] = 0x1B;
+    UartBuffer[5] = '[';
+    UartBuffer[6] = 'H';
+    UartBuffer[7] = 0;
     UartWrite(UartBuffer);
     UartWrite(UartBuffer);
     snprintf(UartBuffer,UARTBUFFERSIZE,"-----------------------------------------------------------------\r\n");
@@ -3925,30 +3940,29 @@ static ssize_t Device1Read(struct file *File,char *Buffer,size_t Count,loff_t *O
     UartWrite(UartBuffer);
   }
 #else
-  int     Tmp;
-  int     Port;
+  int Tmp;
+  int Port;
 
-  Port   =  0;
-  Tmp    =  5;
+  Port = 0;
+  Tmp = 5;
   while ((Count > Tmp) && (Port < INPUTS))
   {
     if (Port != (INPUTS - 1))
     {
-      Tmp    =  snprintf(&Buffer[Lng],4,"%2u ",(UWORD)UartPort[Port].State);
+      Tmp = snprintf(&Buffer[Lng], 4, "%2u ", (UWORD) UartPort[Port].State);
     }
     else
     {
-      Tmp    =  snprintf(&Buffer[Lng],5,"%2u\r",(UWORD)UartPort[Port].State);
+      Tmp = snprintf(&Buffer[Lng], 5, "%2u\r", (UWORD) UartPort[Port].State);
     }
-    Lng   +=  Tmp;
-    Count -=  Tmp;
+    Lng += Tmp;
+    Count -= Tmp;
     Port++;
   }
 #endif
 
   return (Lng);
 }
-
 
 #define     SHM_LENGTH    (sizeof(UartDefault))
 #define     NPAGES        ((SHM_LENGTH + PAGE_SIZE - 1) / PAGE_SIZE)
@@ -3957,94 +3971,90 @@ dma_addr_t dma_hdl;
 
 static int Device1Mmap(struct file *filp, struct vm_area_struct *vma)
 {
-   int ret;
+  int ret;
 
-   //ret = remap_pfn_range(vma,vma->vm_start,virt_to_phys((void*)((unsigned long)pUart)) >> PAGE_SHIFT,vma->vm_end-vma->vm_start, pgprot_noncached(PAGE_SHARED));
-   unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
+  //ret = remap_pfn_range(vma,vma->vm_start,virt_to_phys((void*)((unsigned long)pUart)) >> PAGE_SHIFT,vma->vm_end-vma->vm_start, pgprot_noncached(PAGE_SHARED));
+  unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
 
-   offset += __pa(dma_hdl);
+  offset += __pa(dma_hdl);
 
-   vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+  vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
 
+  ret = remap_pfn_range(vma, vma->vm_start, offset >> PAGE_SHIFT,
+      vma->vm_end - vma->vm_start, vma->vm_page_prot);
+  if (ret != 0)
+  {
+    ret = -EAGAIN;
+  }
 
-
-   ret = remap_pfn_range(vma,vma->vm_start,offset >> PAGE_SHIFT,vma->vm_end-vma->vm_start, vma->vm_page_prot);
-   if (ret != 0)
-   {
-     ret  =  -EAGAIN;
-   }
-
-   return (ret);
+  return (ret);
 }
 
-
-static    const struct file_operations Device1Entries =
+static const struct file_operations Device1Entries =
 {
-  .owner        = THIS_MODULE,
-  .read         = Device1Read,
-  .write        = Device1Write,
-  .mmap         = Device1Mmap,
-  .ioctl        = Device1Ioctl,
+    .owner = THIS_MODULE,
+    .read = Device1Read,
+    .write = Device1Write,
+    .mmap = Device1Mmap,
+    .ioctl = Device1Ioctl,
 };
 
-
-static    struct miscdevice Device1 =
+static struct miscdevice Device1 =
 {
-  MISC_DYNAMIC_MINOR,
-  DEVICE1_NAME,
-  &Device1Entries
+    MISC_DYNAMIC_MINOR,
+    DEVICE1_NAME,
+    &Device1Entries
 };
-
-
-
 
 static int Device1Init(void)
 {
-  int     Result = 0;
-  UWORD   *pTmp;
-  int     i;
-  int     Tmp;
+  int Result = 0;
+  UWORD *pTmp;
+  int i;
+  int Tmp;
 
-  Result  =  misc_register(&Device1);
+  Result = misc_register(&Device1);
   if (Result)
   {
-    printk("  %s device register failed\n",DEVICE1_NAME);
+    printk("  %s device register failed\n", DEVICE1_NAME);
   }
   else
   {
 
-    kmalloc_ptr = dma_alloc_coherent(NULL, (NPAGES + 2) * PAGE_SIZE, &dma_hdl, GFP_KERNEL|GFP_DMA);
+    kmalloc_ptr = dma_alloc_coherent(NULL, (NPAGES + 2) * PAGE_SIZE, &dma_hdl,
+        GFP_KERNEL | GFP_DMA);
     // allocate kernel shared memory for uart values (pUart)
-      //if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_KERNEL)) != NULL)
-          //if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_DMA)) != NULL)
+    //if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_KERNEL)) != NULL)
+    //if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_DMA)) != NULL)
     if (kmalloc_ptr != NULL)
     {
-      pTmp = (UWORD*)((((unsigned long)kmalloc_ptr) + PAGE_SIZE - 1) & PAGE_MASK);
+      pTmp = (UWORD*) ((((unsigned long) kmalloc_ptr) + PAGE_SIZE - 1)
+          & PAGE_MASK);
       for (i = 0; i < NPAGES * PAGE_SIZE; i += PAGE_SIZE)
       {
-        SetPageReserved(virt_to_page(((unsigned long)pTmp) + i));
+        SetPageReserved(virt_to_page(((unsigned long) pTmp) + i));
       }
-      pUart      =  (UART*)pTmp;
-      memset(pUart,0,sizeof(UART));
+      pUart = (UART*) pTmp;
+      memset(pUart, 0, sizeof(UART));
 
-      Result +=  Uart1Init();
-      Result +=  Uart2Init();
+      Result += Uart1Init();
+      Result += Uart2Init();
 #ifndef   DISABLE_PRU_UARTS
-      Result +=  Uart3Init();
-      Result +=  Uart4Init();
+      Result += Uart3Init();
+      Result += Uart4Init();
 #endif
 
-      for (Tmp = 0;Tmp < INPUTS;Tmp++)
+      for (Tmp = 0; Tmp < INPUTS; Tmp++)
       {
-        UartPort[Tmp]         =  UartPortDefault;
-        UartConfigured[Tmp]   =  0;
+        UartPort[Tmp] = UartPortDefault;
+        UartConfigured[Tmp] = 0;
 
         if (Tmp == DEBUG_UART)
         {
-          UartPort[Tmp].BitRate   =  115200;
-          UartPortSetup(Tmp,UartPort[Tmp].BitRate);
-          TypeData[Tmp][0]        =  TypeDefaultUart[1];
-          (*pUart).Status[Tmp]   |=  UART_PORT_CHANGED;
+          UartPort[Tmp].BitRate = 115200;
+          UartPortSetup(Tmp, UartPort[Tmp].BitRate);
+          TypeData[Tmp][0] = TypeDefaultUart[1];
+          (*pUart).Status[Tmp] |= UART_PORT_CHANGED;
           UartPortEnable(Tmp);
 #ifdef DEBUG
           snprintf(UartBuffer,UARTBUFFERSIZE,"  %s debug uart init test\r\n",DEVICE1_NAME);
@@ -4060,19 +4070,19 @@ static int Device1Init(void)
       printk("  %s device register succes\n",DEVICE1_NAME);
 #endif
 
-      Device1Time  =  ktime_set(0,UART_TIMER_RESOLUTION * 100000);
-      hrtimer_init(&Device1Timer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
-      Device1Timer.function  =  Device1TimerInterrupt1;
-      hrtimer_start(&Device1Timer,Device1Time,HRTIMER_MODE_REL);
+      Device1Time = ktime_set(0, UART_TIMER_RESOLUTION * 100000);
+      hrtimer_init(&Device1Timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+      Device1Timer.function = Device1TimerInterrupt1;
+      hrtimer_start(&Device1Timer, Device1Time, HRTIMER_MODE_REL);
 #ifdef DEBUG_UART_WRITE
-      UartBuffer[0]  =  0x1B;
-      UartBuffer[1]  =  '[';
-      UartBuffer[2]  =  '2';
-      UartBuffer[3]  =  'J';
-      UartBuffer[4]  =  0x1B;
-      UartBuffer[5]  =  '[';
-      UartBuffer[6]  =  'H';
-      UartBuffer[7]  =  0;
+      UartBuffer[0] = 0x1B;
+      UartBuffer[1] = '[';
+      UartBuffer[2] = '2';
+      UartBuffer[3] = 'J';
+      UartBuffer[4] = 0x1B;
+      UartBuffer[5] = '[';
+      UartBuffer[6] = 'H';
+      UartBuffer[7] = 0;
       UartWrite(UartBuffer);
       snprintf(UartBuffer,UARTBUFFERSIZE,"-----------------------------------------------------------------\r\n");
       UartWrite(UartBuffer);
@@ -4085,33 +4095,36 @@ static int Device1Init(void)
   }
   {
     UARTCTL c;
-  printk("mem address %x\n", (unsigned int)kmalloc_ptr);
-  printk("mem size %d\n", SHM_LENGTH);
-  printk("status offset %d\n", ((char *)&((*pUart).Status[0]) - (char *)pUart));
-  printk("input offset %d\n", ((char *)&((*pUart).Raw[0]) - (char *)pUart));
-  printk("input offset 1%d\n", ((char *)&((*pUart).Raw[1]) - (char *)pUart));
-  printk("actual offset %d\n", ((char *)&((*pUart).Actual[0]) - (char *)pUart));
-  printk("LogIn offset %d\n", ((char *)&((*pUart).LogIn[0]) - (char *)pUart));
-  printk("UART_SET_CONN %x\n", UART_SET_CONN);
-  printk("UART_READ_MODE_INFO %x\n", UART_READ_MODE_INFO);
-  printk("UART_NACK_MODE_INFO %x\n", UART_NACK_MODE_INFO);
-  printk("UART_CLEAR_CHANGED %x\n", UART_CLEAR_CHANGED);
-  printk("UART_SET_CONFIG %x\n", UART_SET_CONFIG);
-  printk("UART_RAW_READ %x\n", UART_RAW_READ);
-  printk("UART_RAW_WRITE %x\n", UART_RAW_WRITE);
-  printk("uartctl sz %d\n", sizeof(c));
-  printk("port offset %d\n", (((char *)&c.Port) - (char *)&c));
-  printk("New uart driver\n");
+    printk("mem address %x\n", (unsigned int) kmalloc_ptr);
+    printk("mem size %d\n", SHM_LENGTH);
+    printk("status offset %d\n",
+        ((char *) &((*pUart).Status[0]) - (char *) pUart));
+    printk("input offset %d\n", ((char *) &((*pUart).Raw[0]) - (char *) pUart));
+    printk("input offset 1%d\n",
+        ((char *) &((*pUart).Raw[1]) - (char *) pUart));
+    printk("actual offset %d\n",
+        ((char *) &((*pUart).Actual[0]) - (char *) pUart));
+    printk("LogIn offset %d\n",
+        ((char *) &((*pUart).LogIn[0]) - (char *) pUart));
+    printk("UART_SET_CONN %x\n", UART_SET_CONN);
+    printk("UART_READ_MODE_INFO %x\n", UART_READ_MODE_INFO);
+    printk("UART_NACK_MODE_INFO %x\n", UART_NACK_MODE_INFO);
+    printk("UART_CLEAR_CHANGED %x\n", UART_CLEAR_CHANGED);
+    printk("UART_SET_CONFIG %x\n", UART_SET_CONFIG);
+    printk("UART_RAW_READ %x\n", UART_RAW_READ);
+    printk("UART_RAW_WRITE %x\n", UART_RAW_WRITE);
+    printk("uartctl sz %d\n", sizeof(c));
+    printk("port offset %d\n", (((char *) &c.Port) - (char *) &c));
+    printk("New uart driver\n");
   }
   return (Result);
 }
 
-
 static void Device1Exit(void)
 {
-  int     Tmp;
-  UWORD   *pTmp;
-  int     i;
+  int Tmp;
+  UWORD *pTmp;
+  int i;
 
   hrtimer_cancel(&Device1Timer);
 
@@ -4122,10 +4135,9 @@ static void Device1Exit(void)
   Uart2Exit();
   Uart1Exit();
 
-
-  for (Tmp = 0;Tmp < INPUTS;Tmp++)
+  for (Tmp = 0; Tmp < INPUTS; Tmp++)
   {
-    UartPort[Tmp]  =  UartPortDefault;
+    UartPort[Tmp] = UartPortDefault;
 
     if (Tmp == DEBUG_UART)
     {
@@ -4145,12 +4157,12 @@ static void Device1Exit(void)
 #endif
 
   // free shared memory
-  pTmp   =  (UWORD*)pUart;
-  pUart  =  &UartDefault;
+  pTmp = (UWORD*) pUart;
+  pUart = &UartDefault;
 
-  for (i = 0; i < NPAGES * PAGE_SIZE; i+= PAGE_SIZE)
+  for (i = 0; i < NPAGES * PAGE_SIZE; i += PAGE_SIZE)
   {
-    ClearPageReserved(virt_to_page(((unsigned long)pTmp) + i));
+    ClearPageReserved(virt_to_page(((unsigned long) pTmp) + i));
 #ifdef DEBUG
     printk("  %s memory page %d unmapped\n",DEVICE1_NAME,i);
 #endif
@@ -4162,7 +4174,7 @@ static void Device1Exit(void)
 #ifdef DEBUG
   printk("  %s device unregistered\n",DEVICE1_NAME);
 #endif
-  for (Tmp = 0;Tmp < INPUTS;Tmp++)
+  for (Tmp = 0; Tmp < INPUTS; Tmp++)
   {
     if (Base[Tmp] != NULL)
     {
@@ -4175,93 +4187,95 @@ static void Device1Exit(void)
 
 }
 
-
 // DEVICE2 ********************************************************************
 
 #define   BUFFER_LNG      16
 
-static int Device2Ioctl(struct inode *pNode, struct file *File, unsigned int Request, unsigned long Pointer)
+static int Device2Ioctl(struct inode *pNode, struct file *File,
+    unsigned int Request, unsigned long Pointer)
 {
-  int     Result = 0;
+  int Result = 0;
   TSTUART Tstuart;
-  DATA8   Poi;
-  UBYTE   Port;
+  DATA8 Poi;
+  UBYTE Port;
 
-  copy_from_user((void*)&Tstuart,(void*)Pointer,sizeof(TSTUART));
-  Port  =  Tstuart.Port;
+  copy_from_user((void*) &Tstuart, (void*) Pointer, sizeof(TSTUART));
+  Port = Tstuart.Port;
 
   switch (Request)
   {
-    case TST_UART_OFF :
+  case TST_UART_OFF:
     { // Normal mode
 
-      for (Port = 0;Port < INPUTS;Port++)
+      for (Port = 0; Port < INPUTS; Port++)
       {
         (*pUart).Status[Port] &= ~UART_DATA_READY;
-        UartPort[Port].State      =  UART_EXIT;
+        UartPort[Port].State = UART_EXIT;
       }
-      TestMode      =  0;
+      TestMode = 0;
     }
     break;
 
-    case TST_UART_ON :
+  case TST_UART_ON:
     { // Test mode
 
-      TestMode      =  1;
-      for (Port = 0;Port < INPUTS;Port++)
+      TestMode = 1;
+      for (Port = 0; Port < INPUTS; Port++)
       {
         UartPortDisable(Port);
-        UartPort[Port]            =  UartPortDefault;
-        (*pUart).Status[Port]     =  0;
-        UartPort[Port].State      =  UART_IDLE;
+        UartPort[Port] = UartPortDefault;
+        (*pUart).Status[Port] = 0;
+        UartPort[Port].State = UART_IDLE;
       }
     }
     break;
 
-    case TST_UART_EN :
+  case TST_UART_EN:
     {
-      for (Port = 0;Port < INPUTS;Port++)
+      for (Port = 0; Port < INPUTS; Port++)
       {
-        UartPort[Port]              =  UartPortDefault;
-        UartPort[Port].BitRate      =  Tstuart.Bitrate;
-        UartPort[Port].State        =  UART_INIT;
+        UartPort[Port] = UartPortDefault;
+        UartPort[Port].BitRate = Tstuart.Bitrate;
+        UartPort[Port].State = UART_INIT;
       }
     }
     break;
 
-    case TST_UART_DIS :
+  case TST_UART_DIS:
     {
-      for (Port = 0;Port < INPUTS;Port++)
+      for (Port = 0; Port < INPUTS; Port++)
       {
         (*pUart).Status[Port] &= ~UART_DATA_READY;
-        UartPort[Port].State        =  UART_EXIT;
+        UartPort[Port].State = UART_EXIT;
       }
     }
     break;
 
-    case TST_UART_WRITE :
+  case TST_UART_WRITE:
     { // Write data to uart
 
-      for (Poi = 0;(Poi < Tstuart.Length) && (Poi < UART_BUFFER_SIZE);Poi++)
+      for (Poi = 0; (Poi < Tstuart.Length) && (Poi < UART_BUFFER_SIZE); Poi++)
       {
-        UartPort[Port].OutBuffer[Poi]  =  Tstuart.String[Poi];
+        UartPort[Port].OutBuffer[Poi] = Tstuart.String[Poi];
       }
-      UartPort[Port].OutPointer   =  0;
-      UartPort[Port].OutLength    =  (DATA8)Poi;
+      UartPort[Port].OutPointer = 0;
+      UartPort[Port].OutLength = (DATA8) Poi;
     }
     break;
 
-    case TST_UART_READ :
+  case TST_UART_READ:
     { // Read data from uart
 
-      for (Poi = 0;(Poi < UartPort[Port].InPointer) && (Poi < Tstuart.Length) && (Poi < UART_BUFFER_SIZE);Poi++)
+      for (Poi = 0;
+          (Poi < UartPort[Port].InPointer) && (Poi < Tstuart.Length)
+              && (Poi < UART_BUFFER_SIZE); Poi++)
       {
-        Tstuart.String[Poi]  =  UartPort[Port].InBuffer[Poi];
+        Tstuart.String[Poi] = UartPort[Port].InBuffer[Poi];
       }
 
-      copy_to_user((void*)Pointer,(void*)&Tstuart,sizeof(TSTUART));
+      copy_to_user((void*) Pointer, (void*) &Tstuart, sizeof(TSTUART));
 
-      UartPort[Port].InPointer  =  0;
+      UartPort[Port].InPointer = 0;
     }
     break;
 
@@ -4269,48 +4283,45 @@ static int Device2Ioctl(struct inode *pNode, struct file *File, unsigned int Req
   return (Result);
 }
 
-
-static ssize_t Device2Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
+static ssize_t Device2Write(struct file *File, const char *Buffer, size_t Count,
+    loff_t *Data)
 {
-  int     Lng     = 0;
+  int Lng = 0;
 
   return (Lng);
 }
 
-
-static ssize_t Device2Read(struct file *File,char *Buffer,size_t Count,loff_t *Offset)
+static ssize_t Device2Read(struct file *File, char *Buffer, size_t Count,
+    loff_t *Offset)
 {
-  int     Lng = 0;
+  int Lng = 0;
 
   return (Lng);
 }
 
-
-static    const struct file_operations Device2Entries =
+static const struct file_operations Device2Entries =
 {
-  .owner        = THIS_MODULE,
-  .read         = Device2Read,
-  .write        = Device2Write,
-  .ioctl        = Device2Ioctl
+    .owner = THIS_MODULE,
+    .read = Device2Read,
+    .write = Device2Write,
+    .ioctl = Device2Ioctl
 };
 
-
-static    struct miscdevice Device2 =
+static struct miscdevice Device2 =
 {
-  MISC_DYNAMIC_MINOR,
-  DEVICE2_NAME,
-  &Device2Entries
+    MISC_DYNAMIC_MINOR,
+    DEVICE2_NAME,
+    &Device2Entries
 };
-
 
 static int Device2Init(void)
 {
-  int     Result = -1;
+  int Result = -1;
 
-  Result  =  misc_register(&Device2);
+  Result = misc_register(&Device2);
   if (Result)
   {
-    printk("  %s device register failed\n",DEVICE2_NAME);
+    printk("  %s device register failed\n", DEVICE2_NAME);
   }
   else
   {
@@ -4322,7 +4333,6 @@ static int Device2Init(void)
   return (Result);
 }
 
-
 static void Device2Exit(void)
 {
   misc_deregister(&Device2);
@@ -4331,9 +4341,7 @@ static void Device2Exit(void)
 #endif
 }
 
-
 // MODULE *********************************************************************
-
 
 #ifndef PCASM
 module_param (HwId, charp, 0);
@@ -4341,24 +4349,24 @@ module_param (HwId, charp, 0);
 
 static int ModuleInit(void)
 {
-  Hw  =  HWID;
+  Hw = HWID;
 
   if (Hw < PLATFORM_START)
   {
-    Hw  =  PLATFORM_START;
+    Hw = PLATFORM_START;
   }
   if (Hw > PLATFORM_END)
   {
-    Hw  =  PLATFORM_END;
+    Hw = PLATFORM_END;
   }
 
 #ifdef DEBUG
   printk("%s init started\n",MODULE_NAME);
 #endif
 
-  if (request_mem_region(DA8XX_GPIO_BASE,0xD8,MODULE_NAME) >= 0)
+  if (request_mem_region(DA8XX_GPIO_BASE, 0xD8, MODULE_NAME) >= 0)
   {
-    GpioBase  =  (void*)ioremap(DA8XX_GPIO_BASE,0xD8);
+    GpioBase = (void*) ioremap(DA8XX_GPIO_BASE, 0xD8);
     if (GpioBase != NULL)
     {
 #ifdef DEBUG
@@ -4380,7 +4388,6 @@ static int ModuleInit(void)
   return (0);
 }
 
-
 static void ModuleExit(void)
 {
 #ifdef DEBUG
@@ -4396,5 +4403,4 @@ static void ModuleExit(void)
 
   iounmap(GpioBase);
 }
-
 

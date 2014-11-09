@@ -24,7 +24,6 @@
  *-  \subpage SoundDriverModuleResources
  */
 
-
 #define   HW_ID_SUPPORT
 
 #include  "../../lms2012/source/lms2012.h"
@@ -37,8 +36,8 @@
 #define   MODULE_NAME                   "sound_module"
 #define   DEVICE1_NAME                  SOUND_DEVICE
 
-static    int  ModuleInit(void);
-static    void ModuleExit(void);
+static int ModuleInit(void);
+static void ModuleExit(void);
 
 #define   __USE_POSIX
 
@@ -46,7 +45,6 @@ static    void ModuleExit(void);
 #include  <linux/fs.h>
 
 #include  <linux/sched.h>
-
 
 #ifndef   PCASM
 #include  <linux/hrtimer.h>
@@ -68,7 +66,6 @@ static    void ModuleExit(void);
 
 #include "d_sound.h"
 
-
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("The LEGO Group");
 MODULE_DESCRIPTION(MODULE_NAME);
@@ -83,26 +80,22 @@ module_exit(ModuleExit);
 
 enum
 {
-  ONE_SHOT,
-  MANUAL,
-  SAMPLES,
-  IDLE
+  ONE_SHOT, MANUAL, SAMPLES, IDLE
 } TIMER_MODES;
 
 /*
  * Variables
  */
-static    ULONG   *SYSCFG0;
-static    ULONG   *PSC1;
-static    UWORD   *eHRPWM0;
-static    void    __iomem *GpioBase;
-static    UWORD   Duration;
-static    UWORD   Period;
-static    UBYTE   Level;
-static 	  UBYTE	  TimerMode = IDLE;
-static    struct hrtimer  Device1Timer;
-static    ktime_t         Device1Time;
-
+static ULONG *SYSCFG0;
+static ULONG *PSC1;
+static UWORD *eHRPWM0;
+static void __iomem *GpioBase;
+static UWORD Duration;
+static UWORD Period;
+static UBYTE Level;
+static UBYTE TimerMode = IDLE;
+static struct hrtimer Device1Timer;
+static ktime_t Device1Time;
 
 /*
  * Defines related to hardware PWM output
@@ -114,7 +107,6 @@ static    ktime_t         Device1Time;
 #define DEFAULT_LEVEL     1000            // 25% D.C.
 #undef SOUND_BUFFER_COUNT
 #define SOUND_BUFFER_COUNT 32
-
 
 // TBCTL (Time-Base Control)
 // = = = = = = = = = = = = = = = = = = = = = = = = = =
@@ -184,9 +176,6 @@ static    ktime_t         Device1Time;
 //      Bit  0 -                0000 000N 0000 0000 -
 #define SOUND_ZRO               0x0002
 
-
-
-
 #define SOUND_SYMM_TONE (SOUND_RESERVED +\
                          SOUND_CBD +\
                          SOUND_CBU +\
@@ -202,7 +191,6 @@ static    ktime_t         Device1Time;
 // Put the "Magic key" into KICK0R and KICK1R to open for manipulation
 // Stop Time Base Clock (TBCLK) - clear bit TBCLKSYNC in CFGCHIP1
 // Remove the "Magic key" from KICK0R and KICK1R to lock
-
 #define   EHRPWMClkDisable              {\
                                           eHRPWM0[TBCTL]  = 0xC033;\
 /*                                        REGUnlock;\
@@ -302,13 +290,12 @@ static    ktime_t         Device1Time;
                                   iowrite32(0x00000003, &PSC1[0x48]);  /* Evaluate all the NEXT fields  */\
                                 }
 
-enum      SoundPins
+enum SoundPins
 {
   SOUNDEN,        // Sound Enable to Amp
   SOUND_ARMA,     // PWM audio signal from ARM
   SOUND_PINS
 };
-
 
 //*****************************************************************************
 #if       (HARDWARE == FINAL)
@@ -321,10 +308,10 @@ enum      SoundPins
  *  \verbatim
  */
 
-INPIN     SoundPin[SOUND_PINS] =
+INPIN SoundPin[SOUND_PINS] =
 {
-  { GP6_15 , NULL, 0 }, // SOUNDEN
-  { EPWM0B , NULL, 0 }, // SOUND_ARMA
+    {GP6_15, NULL, 0}, // SOUNDEN
+    {EPWM0B, NULL, 0}, // SOUND_ARMA
 };
 
 /*  \endverbatim
@@ -344,10 +331,10 @@ INPIN     SoundPin[SOUND_PINS] =
  *  \verbatim
  */
 
-INPIN     SoundPin[SOUND_PINS] =
+INPIN SoundPin[SOUND_PINS] =
 {
-  { GP2_8  , NULL, 0 }, // SOUNDEN
-  { EPWM0B , NULL, 0 }, // SOUND_ARMA
+  { GP2_8 , NULL, 0}, // SOUNDEN
+  { EPWM0B , NULL, 0}, // SOUND_ARMA
 };
 
 /*  \endverbatim
@@ -360,10 +347,10 @@ INPIN     SoundPin[SOUND_PINS] =
 #if       (HARDWARE == A4)
 //*****************************************************************************
 
-INPIN     SoundPin[SOUND_PINS] =
+INPIN SoundPin[SOUND_PINS] =
 {
-  { GP5_6  , NULL, 0 }, // SOUNDEN
-  { EPWM0B , NULL, 0 }, // SOUND_ARMA
+  { GP5_6 , NULL, 0}, // SOUNDEN
+  { EPWM0B , NULL, 0}, // SOUND_ARMA
 };
 
 #endif
@@ -372,20 +359,20 @@ INPIN     SoundPin[SOUND_PINS] =
 #if       (HARDWARE == EVALBOARD)
 //*****************************************************************************
 
-INPIN     SoundPin[SOUND_PINS] =
+INPIN SoundPin[SOUND_PINS] =
 {
-  { GP7_4  , NULL, 0 }, // SOUNDEN
-  { EPWM0B , NULL, 0 }, // SOUND_ARMA
+  { GP7_4 , NULL, 0}, // SOUNDEN
+  { EPWM0B , NULL, 0}, // SOUND_ARMA
 };
 
 #endif
 
 //*****************************************************************************
 
-void      SetGpio(int Pin)
+void SetGpio(int Pin)
 {
-  int     Tmp = 0;
-  void    __iomem *Reg;
+  int Tmp = 0;
+  void __iomem *Reg;
 
   while ((MuxRegMap[Tmp].Pin != -1) && (MuxRegMap[Tmp].Pin != Pin))
   {
@@ -393,57 +380,57 @@ void      SetGpio(int Pin)
   }
   if (MuxRegMap[Tmp].Pin == Pin)
   {
-    Reg   =  da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
+    Reg = da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
 
-    *(u32*)Reg &=  MuxRegMap[Tmp].Mask;
-    *(u32*)Reg |=  MuxRegMap[Tmp].Mode;
+    *(u32*) Reg &= MuxRegMap[Tmp].Mask;
+    *(u32*) Reg |= MuxRegMap[Tmp].Mode;
 
     if (Pin < NO_OF_GPIOS)
     {
       //#define DEBUG
-      #undef DEBUG
-      #ifdef DEBUG
-        printk("    GP%d_%-2d   0x%08X and 0x%08X or 0x%08X\n",(Pin >> 4),(Pin & 0x0F),(u32)Reg, MuxRegMap[Tmp].Mask, MuxRegMap[Tmp].Mode);
-      #endif
+#undef DEBUG
+#ifdef DEBUG
+      printk("    GP%d_%-2d   0x%08X and 0x%08X or 0x%08X\n",(Pin >> 4),(Pin & 0x0F),(u32)Reg, MuxRegMap[Tmp].Mask, MuxRegMap[Tmp].Mode);
+#endif
     }
     else
     {
       //#define DEBUG
-      #undef DEBUG
-      #ifdef DEBUG
-        printk("    FUNCTION 0x%08X and 0x%08X or 0x%08X\n",(u32)Reg, MuxRegMap[Tmp].Mask, MuxRegMap[Tmp].Mode);
-      #endif
+#undef DEBUG
+#ifdef DEBUG
+      printk("    FUNCTION 0x%08X and 0x%08X or 0x%08X\n",(u32)Reg, MuxRegMap[Tmp].Mask, MuxRegMap[Tmp].Mode);
+#endif
     }
   }
   else
   {
     //#define DEBUG
-    #undef DEBUG
-    #ifdef DEBUG
-      printk("*   GP%d_%-2d  ********* ERROR not found *********\n",(Pin >> 4),(Pin & 0x0F));
-    #endif
+#undef DEBUG
+#ifdef DEBUG
+    printk("*   GP%d_%-2d  ********* ERROR not found *********\n",(Pin >> 4),(Pin & 0x0F));
+#endif
   }
 
 }
 
-
-void      InitGpio(void)
+void InitGpio(void)
 {
-  int     Pin;
+  int Pin;
 
   // unlock
   REGUnlock;
 
   //#define DEBUG
-  #undef DEBUG
-  #ifdef DEBUG
-    printk("  Sound\n");
-  #endif
+#undef DEBUG
+#ifdef DEBUG
+  printk("  Sound\n");
+#endif
 
-  for (Pin = 0;Pin < SOUND_PINS;Pin++)
+  for (Pin = 0; Pin < SOUND_PINS; Pin++)
   {
-    SoundPin[Pin].pGpio  =  (struct gpio_controller *__iomem)(GpioBase + ((SoundPin[Pin].Pin >> 5) * 0x28) + 0x10);
-    SoundPin[Pin].Mask   =  (1 << (SoundPin[Pin].Pin & 0x1F));
+    SoundPin[Pin].pGpio = (struct gpio_controller *__iomem)(GpioBase
+        + ((SoundPin[Pin].Pin >> 5) * 0x28) + 0x10);
+    SoundPin[Pin].Mask = (1 << (SoundPin[Pin].Pin & 0x1F));
 
     SetGpio(SoundPin[Pin].Pin);
   }
@@ -464,51 +451,51 @@ void      InitGpio(void)
  *
  */
 
-void    GetPeriphealBasePtr(ULONG Address, ULONG Size, ULONG **Ptr)
+void GetPeriphealBasePtr(ULONG Address, ULONG Size, ULONG **Ptr)
 {
   /* eCAP0 pointer */
-  if (request_mem_region(Address,Size,MODULE_NAME) >= 0)
+  if (request_mem_region(Address, Size, MODULE_NAME) >= 0)
   {
 
-    *Ptr  =  (ULONG*)ioremap(Address,Size);
+    *Ptr = (ULONG*) ioremap(Address, Size);
 
     if (*Ptr != NULL)
     {
       //#define DEBUG
-      #undef DEBUG
-      #ifdef DEBUG
-        printk("%s memory Remapped from 0x%08lX\n",DEVICE1_NAME,(unsigned long)*Ptr);
-      #endif
+#undef DEBUG
+#ifdef DEBUG
+      printk("%s memory Remapped from 0x%08lX\n",DEVICE1_NAME,(unsigned long)*Ptr);
+#endif
     }
     else
     {
       //#define DEBUG
-      #undef DEBUG
-      #ifdef DEBUG
-        printk("Memory remap ERROR");
-      #endif
+#undef DEBUG
+#ifdef DEBUG
+      printk("Memory remap ERROR");
+#endif
     }
   }
   else
   {
     //#define DEBUG
-    #undef DEBUG
-    #ifdef DEBUG
-      printk("Region request error");
-    #endif
+#undef DEBUG
+#ifdef DEBUG
+    printk("Region request error");
+#endif
   }
 }
 
 // DEVICE1 ********************************************************************
 
-static void Device1TimerSetTiming(ULONG Secs, ULONG NanoSecs )
+static void Device1TimerSetTiming(ULONG Secs, ULONG NanoSecs)
 {
-  Device1Time  =  ktime_set(Secs, NanoSecs);
+  Device1Time = ktime_set(Secs, NanoSecs);
 }
 
 static void Device1TimerStart(void)     // (Re) start the high-resolution timer
 {
-  hrtimer_start(&Device1Timer,Device1Time,HRTIMER_MODE_REL);
+  hrtimer_start(&Device1Timer, Device1Time, HRTIMER_MODE_REL);
 }
 
 static void Device1TimerInitDuration(void)
@@ -516,8 +503,8 @@ static void Device1TimerInitDuration(void)
   UWORD Sec;
   ULONG nSec;
 
-  Sec = (UWORD)(Duration / 1000);                       // Whole secs
-  nSec = (ULONG)((Duration - Sec * 1000) * 1000000);    // Raised to mSec
+  Sec = (UWORD) (Duration / 1000);                       // Whole secs
+  nSec = (ULONG) ((Duration - Sec * 1000) * 1000000);    // Raised to mSec
   TimerMode = ONE_SHOT;
   Device1TimerSetTiming(Sec, nSec);
   Device1TimerStart();                                  // Start / reStart
@@ -534,262 +521,267 @@ static void Device1TimerExit(void)
   Device1TimerCancel();
 }
 
-static UWORD   PwmLevel;
+static UWORD PwmLevel;
 
 static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 {
   enum hrtimer_restart ret = HRTIMER_RESTART;
 
-  if (0 < hrtimer_forward_now(pTimer,Device1Time))
+  if (0 < hrtimer_forward_now(pTimer, Device1Time))
   {
     // Take care sample missed!!!!!
   }
 
-  switch(TimerMode)
+  switch (TimerMode)
   {
-    case ONE_SHOT:          // Stop tone - duration elapsed!
-                            ret = HRTIMER_NORESTART;
-                            EHRPWMClkDisable;
-                            SOUNDDisable;
-                            TimerMode = IDLE;
-                            break;
+  case ONE_SHOT:          // Stop tone - duration elapsed!
+    ret = HRTIMER_NORESTART;
+    EHRPWMClkDisable;
+    SOUNDDisable;
+    TimerMode = IDLE;
+    break;
 
-    case IDLE:              break;
-    case MANUAL:            break;
-    default:                ret = HRTIMER_NORESTART;
-                            break;
-    }
+  case IDLE:
+    break;
+  case MANUAL:
+    break;
+  default:
+    ret = HRTIMER_NORESTART;
+    break;
+  }
 
-    return (ret);   // Keep on or stop doing the job
+  return (ret);   // Keep on or stop doing the job
 }
 
 static void cancel(void)
 {
-    sound_fiq_disable();
-    Device1TimerCancel();
-    SOUNDDisable;
-    SETEnable(0);
-    CLEAREvent();
-    EHRPWMClkDisable;
-    TimerMode = IDLE;
+  sound_fiq_disable();
+  Device1TimerCancel();
+  SOUNDDisable;
+  SETEnable(0);
+  CLEAREvent();
+  EHRPWMClkDisable;
+  TimerMode = IDLE;
 }
 
-
-static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count, loff_t *Data)
+static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
+    loff_t *Data)
 {
 
-    char    CommandBuffer[1024 + 1];	// Space for command @ byte 0
-    UWORD   Frequency;
-    UWORD   newPeriod;
-    UWORD   newPwmLevel;
-    UWORD   scale;
-    int		BytesWritten = 0;
+  char CommandBuffer[1024 + 1];	// Space for command @ byte 0
+  UWORD Frequency;
+  UWORD newPeriod;
+  UWORD newPwmLevel;
+  UWORD scale;
+  int BytesWritten = 0;
 
-    if (Count > sizeof(CommandBuffer)) return -1;
-    copy_from_user(CommandBuffer, Buffer, Count);
+  if (Count > sizeof(CommandBuffer))
+    return -1;
+  copy_from_user(CommandBuffer, Buffer, Count);
 
-    switch(CommandBuffer[0])
+  switch (CommandBuffer[0])
+  {
+  case SERVICE:
+    if (TimerMode != SAMPLES)
+      BytesWritten = -1;
+    else
     {
-      case SERVICE:
-            if (TimerMode != SAMPLES)
-                BytesWritten = -1;
-            else
-            {
-              if (Count > 1)
-                BytesWritten = sound_fiq_write(Level, (s16 *)(CommandBuffer+1), (Count - 1)/2)*2;
-            }
-            break;
-
-      case TONE:
-            if (TimerMode == SAMPLES)
-              cancel();
-            if (TimerMode == ONE_SHOT)
-            {
-                Level = CommandBuffer[1];
-                Frequency = (UWORD)(CommandBuffer[2] + (CommandBuffer[3] << 8));
-                Duration = (UWORD) (CommandBuffer[4] + (CommandBuffer[5] << 8));
-
-                if (Frequency < SOUND_MIN_FRQ)
-                {
-                  Frequency = SOUND_MIN_FRQ;
-                }
-                else if (Frequency > SOUND_MAX_FRQ)
-                {
-                  Frequency = SOUND_MAX_FRQ;
-                }
-
-                newPeriod = (UWORD)((SOUND_TONE_MASTER_CLOCK / Frequency) - 1);
-                if (newPeriod != Period)
-                {
-                    Period = newPeriod;
-                    SETPwmPeriod(Period);
-                }
-
-                if (Level > 100) Level = 100;
-
-                newPwmLevel = (UWORD)(((ulong)(Period) * (ulong)(Level)) /(ulong)((200*100)/16)) + 1; // Level from % to ticks (Duty Cycle)
-                if(newPwmLevel != PwmLevel)
-                {
-                    PwmLevel = newPwmLevel;
-                    SETSoundLevel(PwmLevel);
-                }
-                if(Duration > 0)  // Infinite or specific?
-                {
-                  Device1TimerInitDuration();
-                  TimerMode = ONE_SHOT;
-                }
-                else
-                  TimerMode = MANUAL;
-                break;
-            }
-            SOUNDDisable;
-            SOUNDPwmModuleSetupTone;
-            Level = CommandBuffer[1];
-            Frequency = (UWORD)(CommandBuffer[2] + (CommandBuffer[3] << 8));
-            Duration = (UWORD) (CommandBuffer[4] + (CommandBuffer[5] << 8));
-
-            if (Frequency < SOUND_MIN_FRQ)
-            {
-              Frequency = SOUND_MIN_FRQ;
-            }
-            else if (Frequency > SOUND_MAX_FRQ)
-            {
-              Frequency = SOUND_MAX_FRQ;
-            }
-
-            Period = (UWORD)((SOUND_TONE_MASTER_CLOCK / Frequency) - 1);
-            SETPwmPeriod(Period);
-
-            if (Level > 100) Level = 100;
-
-            PwmLevel = (UWORD)(((ulong)(Period) * (ulong)(Level)) /(ulong)((200*100)/16)) + 1; // Level from % to ticks (Duty Cycle)
-
-            SETSoundLevel(PwmLevel);
-
-            if(Duration > 0)  // Infinite or specific?
-            {
-              Device1TimerInitDuration();
-              TimerMode = ONE_SHOT;
-            }
-            else
-              TimerMode = MANUAL;
-
-            SOUNDEnable;
-
-            break;
-
-      case REPEAT:	  // Handled in Green Layer
-    	  	  	  	    break;
-
-      case PLAY:
-            if (TimerMode != SAMPLES)
-              cancel();
-            SOUNDDisable;
-            SOUNDPwmModuleSetupPcm;
-            Level = CommandBuffer[1];
-            Frequency = (UWORD)(CommandBuffer[2] + (CommandBuffer[3] << 8));
-            //printk("In play\n");
-            if (Frequency <= 16000)
-              scale = 3;
-            else if (Frequency <= 32000)
-              scale = 2;
-            else
-              scale = 1;
-            Period = (UWORD)(SOUND_MASTER_CLOCK / (Frequency*scale));
-            SETPwmPeriod(Period);
-            CLEAREvent();
-            SETEvent(scale);
-            SETSoundLevel(1);
-            msleep(10);
-            SOUNDEnable;
-            TimerMode = SAMPLES;
-            sound_fiq_enable(eHRPWM0, Frequency, Period);
-            SETEnable(1);
-            BytesWritten = 2; // CMD and Level
-            break;
-
-      case BREAK:
-            cancel();
-            BytesWritten = 1;
-            break;
-
-      default:
-              break;
+      if (Count > 1)
+        BytesWritten = sound_fiq_write(Level, (s16 *) (CommandBuffer + 1),
+            (Count - 1) / 2) * 2;
     }
+    break;
+
+  case TONE:
+    if (TimerMode == SAMPLES)
+      cancel();
+    if (TimerMode == ONE_SHOT)
+    {
+      Level = CommandBuffer[1];
+      Frequency = (UWORD) (CommandBuffer[2] + (CommandBuffer[3] << 8));
+      Duration = (UWORD) (CommandBuffer[4] + (CommandBuffer[5] << 8));
+
+      if (Frequency < SOUND_MIN_FRQ)
+      {
+        Frequency = SOUND_MIN_FRQ;
+      }
+      else if (Frequency > SOUND_MAX_FRQ)
+      {
+        Frequency = SOUND_MAX_FRQ;
+      }
+
+      newPeriod = (UWORD) ((SOUND_TONE_MASTER_CLOCK / Frequency) - 1);
+      if (newPeriod != Period)
+      {
+        Period = newPeriod;
+        SETPwmPeriod(Period);
+      }
+
+      if (Level > 100)
+        Level = 100;
+
+      newPwmLevel = (UWORD) (((ulong)(Period) * (ulong)(Level))
+          / (ulong)((200 * 100) / 16)) + 1; // Level from % to ticks (Duty Cycle)
+      if (newPwmLevel != PwmLevel)
+      {
+        PwmLevel = newPwmLevel;
+        SETSoundLevel(PwmLevel);
+      }
+      if (Duration > 0)  // Infinite or specific?
+      {
+        Device1TimerInitDuration();
+        TimerMode = ONE_SHOT;
+      }
+      else
+        TimerMode = MANUAL;
+      break;
+    }
+    SOUNDDisable;
+    SOUNDPwmModuleSetupTone;
+    Level = CommandBuffer[1];
+    Frequency = (UWORD) (CommandBuffer[2] + (CommandBuffer[3] << 8));
+    Duration = (UWORD) (CommandBuffer[4] + (CommandBuffer[5] << 8));
+
+    if (Frequency < SOUND_MIN_FRQ)
+    {
+      Frequency = SOUND_MIN_FRQ;
+    }
+    else if (Frequency > SOUND_MAX_FRQ)
+    {
+      Frequency = SOUND_MAX_FRQ;
+    }
+
+    Period = (UWORD) ((SOUND_TONE_MASTER_CLOCK / Frequency) - 1);
+    SETPwmPeriod(Period);
+
+    if (Level > 100)
+      Level = 100;
+
+    PwmLevel = (UWORD) (((ulong)(Period) * (ulong)(Level))
+        / (ulong)((200 * 100) / 16)) + 1; // Level from % to ticks (Duty Cycle)
+
+    SETSoundLevel(PwmLevel);
+
+    if (Duration > 0)  // Infinite or specific?
+    {
+      Device1TimerInitDuration();
+      TimerMode = ONE_SHOT;
+    }
+    else
+      TimerMode = MANUAL;
+
+    SOUNDEnable;
+
+    break;
+
+  case REPEAT:	  // Handled in Green Layer
+    break;
+
+  case PLAY:
+    if (TimerMode != SAMPLES)
+      cancel();
+    SOUNDDisable;
+    SOUNDPwmModuleSetupPcm;
+    Level = CommandBuffer[1];
+    Frequency = (UWORD) (CommandBuffer[2] + (CommandBuffer[3] << 8));
+    //printk("In play\n");
+    if (Frequency <= 16000)
+      scale = 3;
+    else if (Frequency <= 32000)
+      scale = 2;
+    else
+      scale = 1;
+    Period = (UWORD) (SOUND_MASTER_CLOCK / (Frequency * scale));
+    SETPwmPeriod(Period);
+    CLEAREvent();
+    SETEvent(scale);
+    SETSoundLevel(1);
+    msleep(10);
+    SOUNDEnable;
+    TimerMode = SAMPLES;
+    sound_fiq_enable(eHRPWM0, Frequency, Period);
+    SETEnable(1);
+    BytesWritten = 2; // CMD and Level
+    break;
+
+  case BREAK:
+    cancel();
+    BytesWritten = 1;
+    break;
+
+  default:
+    break;
+  }
 
   return (BytesWritten);
 }
 
-
-static ssize_t Device1Read(struct file *File,char *Buffer,size_t Count,loff_t *Offset)
+static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
+    loff_t *Offset)
 {
-  int     Lng     = 0;
+  int Lng = 0;
 
-  Lng  =  snprintf(Buffer,Count,"%s\r",DEVICE1_NAME);
+  Lng = snprintf(Buffer, Count, "%s\r", DEVICE1_NAME);
 
   return (Lng);
 }
 
-
-
-static    const struct file_operations Device1Entries =
+static const struct file_operations Device1Entries =
 {
-  .owner        = THIS_MODULE,
-  .read         = Device1Read,
-  .write        = Device1Write,
+    .owner = THIS_MODULE,
+    .read = Device1Read,
+    .write = Device1Write,
 };
 
-
-static    struct miscdevice Device1 =
+static struct miscdevice Device1 =
 {
-  MISC_DYNAMIC_MINOR,
-  DEVICE1_NAME,
-  &Device1Entries
+    MISC_DYNAMIC_MINOR,
+    DEVICE1_NAME,
+    &Device1Entries
 };
-
 
 static int Device1Init(void)
 {
-  int     Result = -1;
+  int Result = -1;
 
   // Get pointers to memory-mapped registers
-  GetPeriphealBasePtr(0x01C14000, 0x190, (ULONG**)&SYSCFG0); /* SYSCFG0 Pointer */
-  GetPeriphealBasePtr(0x01F00000, 0x1042,(ULONG**)&eHRPWM0); /* eHRPWM0 Pointer */
-  GetPeriphealBasePtr(0x01E27000, 0xA80, (ULONG**)&PSC1);    /* PSC1 pointer    */
+  GetPeriphealBasePtr(0x01C14000, 0x190, (ULONG**) &SYSCFG0); /* SYSCFG0 Pointer */
+  GetPeriphealBasePtr(0x01F00000, 0x1042, (ULONG**) &eHRPWM0); /* eHRPWM0 Pointer */
+  GetPeriphealBasePtr(0x01E27000, 0xA80, (ULONG**) &PSC1); /* PSC1 pointer    */
 
-  Result  =  misc_register(&Device1);
+  Result = misc_register(&Device1);
   if (Result)
   {
     //#define DEBUG
-    #undef DEBUG
-    #ifdef DEBUG
-      printk("  %s device register failed\n",DEVICE1_NAME);
-    #endif
+#undef DEBUG
+#ifdef DEBUG
+    printk("  %s device register failed\n",DEVICE1_NAME);
+#endif
   }
   else
   {
-      SOUNDPwmPoweron;
-      /* Setup the Sound PWM peripherals */
-      SOUNDPwmModuleSetupPcm;
-      fiq_acquire();
-      Period = (UWORD)(SOUND_MASTER_CLOCK / (8000*3));
-      SETPwmPeriod(Period);
-      CLEAREvent();
-      SETSoundLevel(1);
-      msleep(10);
-      SOUNDEnable;
-      /* Setup 125 uS timer interrupt*/
-      hrtimer_init(&Device1Timer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
-      // Timer Callback function - do the sequential job
-      Device1Timer.function  =  Device1TimerInterrupt1;
-      Device1TimerCancel();
-      //SOUNDDisable; // Disable the Sound Power Amp
+    SOUNDPwmPoweron;
+    /* Setup the Sound PWM peripherals */
+    SOUNDPwmModuleSetupPcm;
+    fiq_acquire();
+    Period = (UWORD) (SOUND_MASTER_CLOCK / (8000 * 3));
+    SETPwmPeriod(Period);
+    CLEAREvent();
+    SETSoundLevel(1);
+    msleep(10);
+    SOUNDEnable;
+    /* Setup 125 uS timer interrupt*/
+    hrtimer_init(&Device1Timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+    // Timer Callback function - do the sequential job
+    Device1Timer.function = Device1TimerInterrupt1;
+    Device1TimerCancel();
+    //SOUNDDisable; // Disable the Sound Power Amp
 
-      //#define DEBUG
-      #undef DEBUG
-          #ifdef DEBUG
-          printk("  %s device register succes\n",DEVICE1_NAME);
-          #endif
+    //#define DEBUG
+#undef DEBUG
+#ifdef DEBUG
+    printk("  %s device register succes\n",DEVICE1_NAME);
+#endif
 
   }
 
@@ -803,11 +795,11 @@ static void Device1Exit(void)
   Device1TimerExit();
   misc_deregister(&Device1);
 
-  #define DEBUG
-  #undef DEBUG
-  #ifdef DEBUG
-    printk("%s exit started\n",MODULE_NAME);
-  #endif
+#define DEBUG
+#undef DEBUG
+#ifdef DEBUG
+  printk("%s exit started\n",MODULE_NAME);
+#endif
 
   iounmap(SYSCFG0);
   iounmap(eHRPWM0);
@@ -815,9 +807,7 @@ static void Device1Exit(void)
 
 }
 
-
 // MODULE *********************************************************************
-
 
 #ifndef PCASM
 module_param (HwId, charp, 0);
@@ -825,29 +815,29 @@ module_param (HwId, charp, 0);
 
 static int ModuleInit(void)
 {
-    printk("Sound module loaded\n");
+  printk("Sound module loaded\n");
   //#define DEBUG
-  #undef DEBUG
-  #ifdef DEBUG
-    printk("HwId = %d\n",HWID);
-  #endif
+#undef DEBUG
+#ifdef DEBUG
+  printk("HwId = %d\n",HWID);
+#endif
 
   //#define DEBUG
-  #undef DEBUG
-  #ifdef DEBUG
-    printk("%s init started\n",MODULE_NAME);
-  #endif
+#undef DEBUG
+#ifdef DEBUG
+  printk("%s init started\n",MODULE_NAME);
+#endif
 
-  if (request_mem_region(DA8XX_GPIO_BASE,0xD8,MODULE_NAME) >= 0)
+  if (request_mem_region(DA8XX_GPIO_BASE, 0xD8, MODULE_NAME) >= 0)
   {
-    GpioBase  =  (void*)ioremap(DA8XX_GPIO_BASE,0xD8);
+    GpioBase = (void*) ioremap(DA8XX_GPIO_BASE, 0xD8);
     if (GpioBase != NULL)
     {
       //#define DEBUG
-      #undef DEBUG
-      #ifdef DEBUG
-        printk("%s gpio address mapped\n",MODULE_NAME);
-      #endif
+#undef DEBUG
+#ifdef DEBUG
+      printk("%s gpio address mapped\n",MODULE_NAME);
+#endif
 
       InitGpio();
       Device1Init();
@@ -858,14 +848,13 @@ static int ModuleInit(void)
   return (0);
 }
 
-
 static void ModuleExit(void)
 {
   //#define DEBUG
-  #undef DEBUG
-  #ifdef DEBUG
-    printk("%s exit started\n",MODULE_NAME);
-  #endif
+#undef DEBUG
+#ifdef DEBUG
+  printk("%s exit started\n",MODULE_NAME);
+#endif
 
   SOUNDDisable; // Disable the Sound Power Amp
   Device1Exit();

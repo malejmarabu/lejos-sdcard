@@ -201,13 +201,12 @@ INPIN     *pUiButPin[] =
 
 //*****************************************************************************
 
+static void __iomem *GpioBase;
 
-static    void      __iomem *GpioBase;
-
-void      SetGpio(int Pin)
+void SetGpio(int Pin)
 {
-  int     Tmp = 0;
-  void    __iomem *Reg;
+  int Tmp = 0;
+  void __iomem *Reg;
 
   if (Pin >= 0)
   {
@@ -217,27 +216,27 @@ void      SetGpio(int Pin)
     }
     if (MuxRegMap[Tmp].Pin == Pin)
     {
-      Reg   =  da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
+      Reg = da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
 
-      *(u32*)Reg &=  MuxRegMap[Tmp].Mask;
-      *(u32*)Reg |=  MuxRegMap[Tmp].Mode;
+      *(u32*) Reg &= MuxRegMap[Tmp].Mask;
+      *(u32*) Reg |= MuxRegMap[Tmp].Mode;
 
-  #ifdef DEBUG
+#ifdef DEBUG
       printk("    GP%d_%-2d  0x%08X and 0x%08X or 0x%08X\n",(Pin >> 4),(Pin & 0x0F),(u32)Reg, MuxRegMap[Tmp].Mask, MuxRegMap[Tmp].Mode);
-  #endif
+#endif
 
     }
     else
     {
-      printk("*   GP%d_%-2d  ********* ERROR not found *********\n",(Pin >> 4),(Pin & 0x0F));
+      printk("*   GP%d_%-2d  ********* ERROR not found *********\n", (Pin >> 4),
+          (Pin & 0x0F));
     }
   }
 }
 
-
-void      InitGpio(void)
+void InitGpio(void)
 {
-  int     Pin;
+  int Pin;
 
   // unlock
   REGUnlock;
@@ -245,18 +244,20 @@ void      InitGpio(void)
 #ifdef DEBUG
   printk("  Ui leds\n");
 #endif
-  memcpy(UiLedPin,pUiLedPin[Hw],sizeof(EP2_UiLedPin));
-  if (memcmp((const void*)UiLedPin,(const void*)pUiLedPin[Hw],sizeof(EP2_UiLedPin)) != 0)
+  memcpy(UiLedPin, pUiLedPin[Hw], sizeof(EP2_UiLedPin));
+  if (memcmp((const void*) UiLedPin, (const void*) pUiLedPin[Hw],
+      sizeof(EP2_UiLedPin)) != 0)
   {
-    printk("%s UiLedPin tabel broken!\n",MODULE_NAME);
+    printk("%s UiLedPin tabel broken!\n", MODULE_NAME);
   }
 
-  for (Pin = 0;Pin < NO_OF_LEDS;Pin++)
+  for (Pin = 0; Pin < NO_OF_LEDS; Pin++)
   {
     if (UiLedPin[Pin].Pin >= 0)
     {
-      UiLedPin[Pin].pGpio  =  (struct gpio_controller *__iomem)(GpioBase + ((UiLedPin[Pin].Pin >> 5) * 0x28) + 0x10);
-      UiLedPin[Pin].Mask   =  (1 << (UiLedPin[Pin].Pin & 0x1F));
+      UiLedPin[Pin].pGpio = (struct gpio_controller *__iomem)(GpioBase
+          + ((UiLedPin[Pin].Pin >> 5) * 0x28) + 0x10);
+      UiLedPin[Pin].Mask = (1 << (UiLedPin[Pin].Pin & 0x1F));
 
       SetGpio(UiLedPin[Pin].Pin);
     }
@@ -265,18 +266,20 @@ void      InitGpio(void)
 #ifdef DEBUG
   printk("  Ui buttons\n");
 #endif
-  memcpy(UiButPin,pUiButPin[Hw],sizeof(EP2_UiButPin));
-  if (memcmp((const void*)UiButPin,(const void*)pUiButPin[Hw],sizeof(EP2_UiButPin)) != 0)
+  memcpy(UiButPin, pUiButPin[Hw], sizeof(EP2_UiButPin));
+  if (memcmp((const void*) UiButPin, (const void*) pUiButPin[Hw],
+      sizeof(EP2_UiButPin)) != 0)
   {
-    printk("%s UiButPin tabel broken!\n",MODULE_NAME);
+    printk("%s UiButPin tabel broken!\n", MODULE_NAME);
   }
 
-  for (Pin = 0;Pin < NO_OF_BUTTONS;Pin++)
+  for (Pin = 0; Pin < NO_OF_BUTTONS; Pin++)
   {
     if (UiButPin[Pin].Pin >= 0)
     {
-      UiButPin[Pin].pGpio  =  (struct gpio_controller *__iomem)(GpioBase + ((UiButPin[Pin].Pin >> 5) * 0x28) + 0x10);
-      UiButPin[Pin].Mask   =  (1 << (UiButPin[Pin].Pin & 0x1F));
+      UiButPin[Pin].pGpio = (struct gpio_controller *__iomem)(GpioBase
+          + ((UiButPin[Pin].Pin >> 5) * 0x28) + 0x10);
+      UiButPin[Pin].Mask = (1 << (UiButPin[Pin].Pin & 0x1F));
 
       SetGpio(UiButPin[Pin].Pin);
     }
@@ -286,25 +289,21 @@ void      InitGpio(void)
   REGLock;
 }
 
-
-
 // DEVICE1 ********************************************************************
 
-static    struct hrtimer Device1Timer;
-static    ktime_t        Device1Time;
-static    struct hrtimer Device2Timer;
-static    ktime_t        Device2Time;
+static struct hrtimer Device1Timer;
+static ktime_t Device1Time;
+static struct hrtimer Device2Timer;
+static ktime_t Device2Time;
 
-static    UI UiDefault;
-static    UI *pUi = &UiDefault;
+static UI UiDefault;
+static UI *pUi = &UiDefault;
 
 #define   BUTFloat(B)                   {\
                                           (*UiButPin[B].pGpio).dir |=  UiButPin[B].Mask;\
                                         }
 
-
 #define   BUTRead(B)                    ((*UiButPin[B].pGpio).in_data & UiButPin[B].Mask)
-
 
 #define   DIODEInit(D)                  {\
                                           (*UiLedPin[D].pGpio).clr_data  =  UiLedPin[D].Mask;\
@@ -319,7 +318,6 @@ static    UI *pUi = &UiDefault;
                                           (*UiLedPin[D].pGpio).clr_data  =  UiLedPin[D].Mask;\
                                         }
 
-
 ULONG     LEDPATTERNDATA[NO_OF_LEDS + 1][LEDPATTERNS] =
 { //  LED_BLACK   LED_GREEN   LED_RED    LED_ORANGE           LED_GREEN_FLASH                     LED_RED_FLASH                     LED_ORANGE_FLASH                      LED_GREEN_PULSE                       LED_RED_PULSE                      LED_ORANGE_PULSE
   {  0x00000000, 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0b00000000000000000000000000000000, 0b00000000000000000111110000011111, 0b00000000000000000111110000011111, 0b00000000000000000000000000000000, 0b00000000000000000000000001110111, 0b00000000000000000000000001110111 }, // RR
@@ -329,28 +327,27 @@ ULONG     LEDPATTERNDATA[NO_OF_LEDS + 1][LEDPATTERNS] =
   { 0 }
 };
 
-
-UBYTE     PatternBlock    = 0;          // Block pattern update
-UBYTE     PatternBits     = 20;         // Pattern bits
-UBYTE     PatternBit      = 0;          // Pattern bit pointer
-ULONG     ActPattern[NO_OF_LEDS];
-ULONG     TmpPattern[NO_OF_LEDS];
+UBYTE PatternBlock = 0;          // Block pattern update
+UBYTE PatternBits = 20;         // Pattern bits
+UBYTE PatternBit = 0;          // Pattern bit pointer
+ULONG ActPattern[NO_OF_LEDS];
+ULONG TmpPattern[NO_OF_LEDS];
 
 static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 {
-  UBYTE   Tmp;
+  UBYTE Tmp;
 
   if (PatternBlock)
   {
-    PatternBlock  =  0;
+    PatternBlock = 0;
   }
   else
   {
-    for (Tmp = 0;Tmp < NO_OF_LEDS;Tmp++)
+    for (Tmp = 0; Tmp < NO_OF_LEDS; Tmp++)
     {
       if (PatternBit == 0)
       {
-        TmpPattern[Tmp]  =  ActPattern[Tmp];
+        TmpPattern[Tmp] = ActPattern[Tmp];
       }
       if ((TmpPattern[Tmp] & 0x00000001))
       {
@@ -360,48 +357,46 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
       {
         DIODEOff(Tmp);
       }
-      TmpPattern[Tmp] >>=  1;
+      TmpPattern[Tmp] >>= 1;
     }
 
     if (++PatternBit >= PatternBits)
     {
-      PatternBit  =  0;
+      PatternBit = 0;
     }
   }
 
   // restart timer
-  hrtimer_forward_now(pTimer,ktime_set(0,50000000));
+  hrtimer_forward_now(pTimer, ktime_set(0, 50000000));
 
   return (HRTIMER_RESTART);
 }
 
-
 static enum hrtimer_restart Device2TimerInterrupt1(struct hrtimer *pTimer)
 {
-  UWORD   Tmp;
+  UWORD Tmp;
 
-  for(Tmp = 0;Tmp < BUT_PINS;Tmp++)
+  for (Tmp = 0; Tmp < BUT_PINS; Tmp++)
   {
     if (BUTRead(Tmp))
     { // Button active
 
-      (*pUi).Pressed[Tmp]  =  1;
+      (*pUi).Pressed[Tmp] = 1;
 
     }
     else
     { // Button inactive
 
-      (*pUi).Pressed[Tmp]  =  0;
+      (*pUi).Pressed[Tmp] = 0;
 
     }
   }
 
   // restart timer
-  hrtimer_forward_now(pTimer,ktime_set(0,10000000));
+  hrtimer_forward_now(pTimer, ktime_set(0, 10000000));
 
   return (HRTIMER_RESTART);
 }
-
 
 /*! \page UiDriver
  *
@@ -432,47 +427,47 @@ static enum hrtimer_restart Device2TimerInterrupt1(struct hrtimer *pTimer)
  *
  *
  */
-static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
+static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
+    loff_t *Data)
 {
-  char    Buf[2];
-  UBYTE   No;
-  UBYTE   Tmp;
-  int     Lng     = 0;
+  char Buf[2];
+  UBYTE No;
+  UBYTE Tmp;
+  int Lng = 0;
 
   if (Count >= 2)
   {
-    Lng     =  Count;
-    copy_from_user(Buf,Buffer,2);
-    No      =  Buf[0] - '0';
+    Lng = Count;
+    copy_from_user(Buf, Buffer, 2);
+    No = Buf[0] - '0';
     if ((No >= 0) && (No < LEDPATTERNS))
     {
-      PatternBlock  =  1;
+      PatternBlock = 1;
 
-      PatternBits   =  20;
-      PatternBit    =  0;
+      PatternBits = 20;
+      PatternBit = 0;
 
-      for (Tmp = 0;Tmp < NO_OF_LEDS;Tmp++)
+      for (Tmp = 0; Tmp < NO_OF_LEDS; Tmp++)
       {
-        ActPattern[Tmp]  =  LEDPATTERNDATA[Tmp][No];
+        ActPattern[Tmp] = LEDPATTERNDATA[Tmp][No];
       }
 
-      PatternBlock  =  0;
+      PatternBlock = 0;
     }
   }
 
   return (Lng);
 }
 
-
-static ssize_t Device1Read(struct file *File,char *Buffer,size_t Count,loff_t *Offset)
+static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
+    loff_t *Offset)
 {
-  int     Lng = 0;
+  int Lng = 0;
 
-  Lng  =  snprintf(Buffer,Count,"V%c.%c0",HwId[0],HwId[1]);
+  Lng = snprintf(Buffer, Count, "V%c.%c0", HwId[0], HwId[1]);
 
   return (Lng);
 }
-
 
 #define     SHM_LENGTH    (sizeof(UiDefault))
 #define     NPAGES        ((SHM_LENGTH + PAGE_SIZE - 1) / PAGE_SIZE)
@@ -480,80 +475,81 @@ static void *kmalloc_ptr;
 
 static int Device1Mmap(struct file *filp, struct vm_area_struct *vma)
 {
-   int ret;
+  int ret;
 
-   ret = remap_pfn_range(vma,vma->vm_start,virt_to_phys((void*)((unsigned long)pUi)) >> PAGE_SHIFT,vma->vm_end-vma->vm_start,PAGE_SHARED);
+  ret = remap_pfn_range(vma, vma->vm_start,
+      virt_to_phys((void*) ((unsigned long) pUi)) >> PAGE_SHIFT,
+      vma->vm_end - vma->vm_start, PAGE_SHARED);
 
-   if (ret != 0)
-   {
-     ret  =  -EAGAIN;
-   }
+  if (ret != 0)
+  {
+    ret = -EAGAIN;
+  }
 
-   return (ret);
+  return (ret);
 }
 
-
-static    const struct file_operations Device1Entries =
+static const struct file_operations Device1Entries =
 {
-  .owner        = THIS_MODULE,
-  .read         = Device1Read,
-  .write        = Device1Write,
-  .mmap         = Device1Mmap
+    .owner = THIS_MODULE,
+    .read = Device1Read,
+    .write = Device1Write,
+    .mmap = Device1Mmap
 };
 
-
-static    struct miscdevice Device1 =
+static struct miscdevice Device1 =
 {
-  MISC_DYNAMIC_MINOR,
-  DEVICE1_NAME,
-  &Device1Entries
+    MISC_DYNAMIC_MINOR,
+    DEVICE1_NAME,
+    &Device1Entries
 };
 
 static int Device1Init(void)
 {
-  int     Result = -1;
-  int     Tmp;
-  int     i;
-  UWORD   *pTmp;
+  int Result = -1;
+  int Tmp;
+  int i;
+  UWORD *pTmp;
 
-  Result  =  misc_register(&Device1);
+  Result = misc_register(&Device1);
   if (Result)
   {
-    printk("  %s device register failed\n",DEVICE1_NAME);
+    printk("  %s device register failed\n", DEVICE1_NAME);
   }
   else
   {
     // allocate kernel shared memory for ui button states (pUi)
     if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_KERNEL)) != NULL)
     {
-      pTmp = (UWORD*)((((unsigned long)kmalloc_ptr) + PAGE_SIZE - 1) & PAGE_MASK);
+      pTmp = (UWORD*) ((((unsigned long) kmalloc_ptr) + PAGE_SIZE - 1)
+          & PAGE_MASK);
       for (i = 0; i < NPAGES * PAGE_SIZE; i += PAGE_SIZE)
       {
-        SetPageReserved(virt_to_page(((unsigned long)pTmp) + i));
+        SetPageReserved(virt_to_page(((unsigned long) pTmp) + i));
       }
-      pUi      =  (UI*)pTmp;
-      memset(pUi,0,sizeof(UI));
+      pUi = (UI*) pTmp;
+      memset(pUi, 0, sizeof(UI));
 
-      for (Tmp = 0;Tmp < NO_OF_LEDS;Tmp++)
+      for (Tmp = 0; Tmp < NO_OF_LEDS; Tmp++)
       {
         DIODEInit(Tmp);
       }
-      for (Tmp = 0;Tmp < NO_OF_BUTTONS;Tmp++)
+      for (Tmp = 0; Tmp < NO_OF_BUTTONS; Tmp++)
       {
         BUTFloat(Tmp);
       }
 
       // setup ui update timer interrupt
-      Device2Time  =  ktime_set(0,10000000);
-      hrtimer_init(&Device2Timer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
-      Device2Timer.function  =  Device2TimerInterrupt1;
-      hrtimer_start(&Device2Timer,Device2Time,HRTIMER_MODE_REL);
+      Device2Time = ktime_set(0, 10000000);
+      hrtimer_init(&Device2Timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+      Device2Timer.function = Device2TimerInterrupt1;
+      hrtimer_start(&Device2Timer, Device2Time, HRTIMER_MODE_REL);
 
       // setup ui update timer interrupt
-      Device1Time  =  ktime_set(0,50000000);
-      hrtimer_init(&Device1Timer,CLOCK_MONOTONIC,HRTIMER_MODE_REL);
-      Device1Timer.function  =  Device1TimerInterrupt1;
-      hrtimer_start(&Device1Timer,Device1Time,HRTIMER_MODE_REL);
+      Device1Time = ktime_set(0, 50000000);
+      hrtimer_init(&Device1Timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+      Device1Timer.function = Device1TimerInterrupt1;
+      hrtimer_start(&Device1Timer, Device1Time, HRTIMER_MODE_REL);
 
 #ifdef DEBUG
       printk("  %s device register succes\n",DEVICE1_NAME);
@@ -564,28 +560,27 @@ static int Device1Init(void)
   return (Result);
 }
 
-
 static void Device1Exit(void)
 {
-  int     Tmp;
-  int     i;
-  UWORD   *pTmp;
+  int Tmp;
+  int i;
+  UWORD *pTmp;
 
   hrtimer_cancel(&Device1Timer);
   hrtimer_cancel(&Device2Timer);
 
-  for (Tmp = 0;Tmp < NO_OF_LEDS;Tmp++)
+  for (Tmp = 0; Tmp < NO_OF_LEDS; Tmp++)
   {
     DIODEOff(Tmp);
   }
 
   // free shared memory
-  pTmp   =  (UWORD*)pUi;
-  pUi    =  &UiDefault;
+  pTmp = (UWORD*) pUi;
+  pUi = &UiDefault;
 
-  for (i = 0; i < NPAGES * PAGE_SIZE; i+= PAGE_SIZE)
+  for (i = 0; i < NPAGES * PAGE_SIZE; i += PAGE_SIZE)
   {
-    ClearPageReserved(virt_to_page(((unsigned long)pTmp) + i));
+    ClearPageReserved(virt_to_page(((unsigned long) pTmp) + i));
 #ifdef DEBUG
     printk("  %s memory page %d unmapped\n",DEVICE1_NAME,i);
 #endif
@@ -598,9 +593,7 @@ static void Device1Exit(void)
 #endif
 }
 
-
 // MODULE *********************************************************************
-
 
 #ifndef PCASM
 module_param (HwId, charp, 0);
@@ -608,24 +601,24 @@ module_param (HwId, charp, 0);
 
 static int ModuleInit(void)
 {
-  Hw  =  HWID;
+  Hw = HWID;
 
   if (Hw < PLATFORM_START)
   {
-    Hw  =  PLATFORM_START;
+    Hw = PLATFORM_START;
   }
   if (Hw > PLATFORM_END)
   {
-    Hw  =  PLATFORM_END;
+    Hw = PLATFORM_END;
   }
 
 #ifdef DEBUG
   printk("%s init started\n",MODULE_NAME);
 #endif
 
-  if (request_mem_region(DA8XX_GPIO_BASE,0xD8,MODULE_NAME) >= 0)
+  if (request_mem_region(DA8XX_GPIO_BASE, 0xD8, MODULE_NAME) >= 0)
   {
-    GpioBase  =  (void*)ioremap(DA8XX_GPIO_BASE,0xD8);
+    GpioBase = (void*) ioremap(DA8XX_GPIO_BASE, 0xD8);
     if (GpioBase != NULL)
     {
 #ifdef DEBUG
@@ -640,7 +633,6 @@ static int ModuleInit(void)
 
   return (0);
 }
-
 
 static void ModuleExit(void)
 {

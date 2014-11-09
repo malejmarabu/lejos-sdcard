@@ -232,12 +232,12 @@ INPIN     *pIicPortPin[] =
 
 //*****************************************************************************
 
-static    void      __iomem *GpioBase;
+static void __iomem *GpioBase;
 
-void      SetGpio(int Pin)
+void SetGpio(int Pin)
 {
-  int     Tmp = 0;
-  void    __iomem *Reg;
+  int Tmp = 0;
+  void __iomem *Reg;
 
   if (Pin >= 0)
   {
@@ -250,31 +250,30 @@ void      SetGpio(int Pin)
     }
     if (MuxRegMap[Tmp].Pin == Pin)
     {
-      Reg   =  da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
+      Reg = da8xx_syscfg0_base + 0x120 + (MuxRegMap[Tmp].MuxReg << 2);
 
-      *(u32*)Reg &=  MuxRegMap[Tmp].Mask;
-      *(u32*)Reg |=  MuxRegMap[Tmp].Mode;
-  #ifdef DEBUG
+      *(u32*) Reg &= MuxRegMap[Tmp].Mask;
+      *(u32*) Reg |= MuxRegMap[Tmp].Mode;
+#ifdef DEBUG
       printk("    GP%d_%-2d  0x%08X and 0x%08X or 0x%08X\n",(Pin >> 4),(Pin & 0x0F),(u32)Reg, MuxRegMap[Tmp].Mask, MuxRegMap[Tmp].Mode);
-  #endif
+#endif
     }
     else
     {
-      printk("*   GP%d_%-2d  ********* ERROR not found *********\n",(Pin >> 4),(Pin & 0x0F));
+      printk("*   GP%d_%-2d  ********* ERROR not found *********\n", (Pin >> 4),
+          (Pin & 0x0F));
     }
     // lock
     REGLock;
   }
 }
 
-
-void      InitGpio(void)
+void InitGpio(void)
 {
-  int     Port;
-  int     Pin;
+  int Port;
+  int Pin;
 
-
-  memcpy(IicPortPin,pIicPortPin[Hw],sizeof(EP2_IicPortPin));
+  memcpy(IicPortPin, pIicPortPin[Hw], sizeof(EP2_IicPortPin));
 
 #ifdef DEBUG
   printk("\n\n");
@@ -285,24 +284,28 @@ void      InitGpio(void)
 
 #endif
 
-  if (memcmp((const void*)IicPortPin,(const void*)pIicPortPin[Hw],sizeof(EP2_IicPortPin)) != 0)
+  if (memcmp((const void*) IicPortPin, (const void*) pIicPortPin[Hw],
+      sizeof(EP2_IicPortPin)) != 0)
   {
-    printk("%s IicPortPin tabel broken!\n",MODULE_NAME);
+    printk("%s IicPortPin tabel broken!\n", MODULE_NAME);
   }
 
-  for (Port = 0;Port < NO_OF_IIC_PORTS;Port++)
+  for (Port = 0; Port < NO_OF_IIC_PORTS; Port++)
   {
 #ifdef DEBUG
     printk("  Iic   port %d\n",Port + 1);
 #endif
-    for (Pin = 0;Pin < IIC_PORT_PINS;Pin++)
+    for (Pin = 0; Pin < IIC_PORT_PINS; Pin++)
     {
       if ((Port != DEBUG_UART) || (Pin != IIC_PORT_CLOCK))
       {
         if (IicPortPin[Port][Pin].Pin >= 0)
         {
-          IicPortPin[Port][Pin].pGpio  =  (struct gpio_controller *__iomem)(GpioBase + ((IicPortPin[Port][Pin].Pin >> 5) * 0x28) + 0x10);
-          IicPortPin[Port][Pin].Mask   =  (1 << (IicPortPin[Port][Pin].Pin & 0x1F));
+          IicPortPin[Port][Pin].pGpio =
+              (struct gpio_controller *__iomem)(GpioBase
+                  + ((IicPortPin[Port][Pin].Pin >> 5) * 0x28) + 0x10);
+          IicPortPin[Port][Pin].Mask =
+              (1 << (IicPortPin[Port][Pin].Pin & 0x1F));
 
           SetGpio(IicPortPin[Port][Pin].Pin);
         }
@@ -320,12 +323,7 @@ void      InitGpio(void)
   REGLock;
 }
 
-
-
-
-
-
-UBYTE     IicConfigured[INPUTS];
+UBYTE IicConfigured[INPUTS];
 
 // FIQ Interface **************************************************************
 
@@ -339,7 +337,6 @@ extern void iic_fiq_start_transfer(unsigned int port, unsigned int time);
 extern void fiq_acquire(void);
 extern void fiq_release(void);
 
-
 static void IicPortDisable(UBYTE Port)
 {
 
@@ -347,54 +344,52 @@ static void IicPortDisable(UBYTE Port)
 
   if (Port != DEBUG_UART)
   {
-    PINHigh(Port,IIC_PORT_BUFFER_CTRL);
+    PINHigh(Port, IIC_PORT_BUFFER_CTRL);
   }
-  PINInput(Port,IIC_PORT_DATA);
+  PINInput(Port, IIC_PORT_DATA);
 
 }
-
 
 static void IicPortEnable(UBYTE Port)
 {
   SetGpio(IicPortPin[Port][IIC_PORT_CLOCK].Pin);
 
-  PINLow(Port,IIC_PORT_BUFFER_CTRL);
-  PINHigh(Port,IIC_PORT_CLOCK);
-  PINHigh(Port,IIC_PORT_DATA);
-  PINOutput(Port,IIC_PORT_BUFFER_CTRL);
-  PINOutput(Port,IIC_PORT_CLOCK);
-  PINOutput(Port,IIC_PORT_DATA);
+  PINLow(Port, IIC_PORT_BUFFER_CTRL);
+  PINHigh(Port, IIC_PORT_CLOCK);
+  PINHigh(Port, IIC_PORT_DATA);
+  PINOutput(Port, IIC_PORT_BUFFER_CTRL);
+  PINOutput(Port, IIC_PORT_CLOCK);
+  PINOutput(Port, IIC_PORT_DATA);
 
   IicCtrl.data_package[Port].clock_state = 1;
 
-  IicCtrl.port_enabled |=  (1 << Port);
+  IicCtrl.port_enabled |= (1 << Port);
 
 }
 
-static RESULT IicPortSend(UBYTE Port, UBYTE speed, DATA8 *Buffer, UWORD OutLength, UWORD InLength)
+static RESULT IicPortSend(UBYTE Port, UBYTE speed, DATA8 *Buffer,
+    UWORD OutLength, UWORD InLength)
 {
-  RESULT  Result = OK;
+  RESULT Result = OK;
 
-  IicCtrl.data_package[Port].addr             =  Buffer[0];
-  memcpy(&IicCtrl.data_package[Port].data[0], &Buffer[1], OutLength-1);
+  IicCtrl.data_package[Port].addr = Buffer[0];
+  memcpy(&IicCtrl.data_package[Port].data[0], &Buffer[1], OutLength - 1);
 
-  IicCtrl.data_package[Port].write_length     =  OutLength - 1;
-  IicCtrl.data_package[Port].read_length      =  InLength;
-  IicCtrl.data_package[Port].port             =  Port;
+  IicCtrl.data_package[Port].write_length = OutLength - 1;
+  IicCtrl.data_package[Port].read_length = InLength;
+  IicCtrl.data_package[Port].port = Port;
 
-  IicCtrl.data_package[Port].nacked           =  0;
-  IicCtrl.data_package[Port].clock_state      =  1;
-  IicCtrl.data_package[Port].transfer_state   =  TRANSFER_START;
-  iic_fiq_start_transfer(Port, (speed == 1 ? 4: 50));
-
+  IicCtrl.data_package[Port].nacked = 0;
+  IicCtrl.data_package[Port].clock_state = 1;
+  IicCtrl.data_package[Port].transfer_state = TRANSFER_START;
+  iic_fiq_start_transfer(Port, (speed == 1 ? 4 : 50));
 
   return (Result);
 }
 
-
-static RESULT IicPortReceive(UBYTE Port,UBYTE *Buffer, UWORD InLength)
+static RESULT IicPortReceive(UBYTE Port, UBYTE *Buffer, UWORD InLength)
 {
-  RESULT  Result = BUSY;
+  RESULT Result = BUSY;
 
   if (IicCtrl.data_package[Port].transfer_state == TRANSFER_IDLE)
   {
@@ -402,48 +397,47 @@ static RESULT IicPortReceive(UBYTE Port,UBYTE *Buffer, UWORD InLength)
 
     if (!(IicCtrl.data_package[Port].nacked))
     {
-      Result  =  OK;
+      Result = OK;
     }
     else
     {
-      Result  =  FAIL;
+      Result = FAIL;
     }
   }
   else
   {
-      Result = -IicCtrl.data_package[Port].transfer_state;
-      IicCtrl.data_package[Port].transfer_state = TRANSFER_IDLE;
+    Result = -IicCtrl.data_package[Port].transfer_state;
+    IicCtrl.data_package[Port].transfer_state = TRANSFER_IDLE;
   }
 
   return (Result);
 }
 
-
 // DEVICE1 ********************************************************************
 
-
-static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Request, unsigned long Pointer)
+static int Device1Ioctl(struct inode *pNode, struct file *File,
+    unsigned int Request, unsigned long Pointer)
 {
-  DEVCON  *pDevCon;
-  DATA8   *cmd;
-  DATA8   Port = 0;
+  DEVCON *pDevCon;
+  DATA8 *cmd;
+  DATA8 Port = 0;
   RESULT res;
 
   switch (Request)
   {
 
-    case IIC_SET_CONN :
+  case IIC_SET_CONN:
     {
-      pDevCon   =  (DEVCON*)Pointer;
+      pDevCon = (DEVCON*) Pointer;
 
-      for (Port = 0;Port < INPUTS;Port++)
+      for (Port = 0; Port < INPUTS; Port++)
       {
         if ((*pDevCon).Connection[Port] == CONN_NXT_IIC)
         {
-            //printk("SetConn mode %d\n", (*pDevCon).Mode[Port]);
+          //printk("SetConn mode %d\n", (*pDevCon).Mode[Port]);
           if (IicConfigured[Port] == 0)
           {
-            IicConfigured[Port]        =  1;
+            IicConfigured[Port] = 1;
             IicPortEnable(Port);
           }
         }
@@ -452,7 +446,7 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
           if (IicConfigured[Port])
           {
             IicPortDisable(Port);
-            IicConfigured[Port]        =  0;
+            IicConfigured[Port] = 0;
           }
         }
       }
@@ -460,12 +454,12 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
     }
     break;
 
-    case IIC_SETUP :
+  case IIC_SETUP:
     {
-      cmd = (DATA8 *)Pointer;
-      IicPortSend(cmd[0], cmd[1], cmd+4, (int)cmd[3]+1, (int)cmd[2]);
-      res = IicPortReceive((int)cmd[0],(void *)(cmd+5), (int)cmd[2]);
-      cmd[1] = (DATA8)res;
+      cmd = (DATA8 *) Pointer;
+      IicPortSend(cmd[0], cmd[1], cmd + 4, (int) cmd[3] + 1, (int) cmd[2]);
+      res = IicPortReceive((int) cmd[0], (void *) (cmd + 5), (int) cmd[2]);
+      cmd[1] = (DATA8) res;
     }
     break;
   }
@@ -473,77 +467,72 @@ static int Device1Ioctl(struct inode *pNode, struct file *File, unsigned int Req
   return (0);
 }
 
-
-static ssize_t Device1Write(struct file *File,const char *Buffer,size_t Count,loff_t *Data)
+static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
+    loff_t *Data)
 {
-  int     Lng     = 0;
+  int Lng = 0;
 
-  Lng           =  Count;
+  Lng = Count;
 
   return (Lng);
 }
 
-
-static ssize_t Device1Read(struct file *File,char *Buffer,size_t Count,loff_t *Offset)
+static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
+    loff_t *Offset)
 {
-  int     Lng     = 0;
+  int Lng = 0;
 
   return (Lng);
 }
 
-
-static    const struct file_operations Device1Entries =
+static const struct file_operations Device1Entries =
 {
-  .owner        = THIS_MODULE,
-  .read         = Device1Read,
-  .write        = Device1Write,
-  .ioctl        = Device1Ioctl,
+    .owner = THIS_MODULE,
+    .read = Device1Read,
+    .write = Device1Write,
+    .ioctl = Device1Ioctl,
 };
 
-
-static    struct miscdevice Device1 =
+static struct miscdevice Device1 =
 {
-  MISC_DYNAMIC_MINOR,
-  DEVICE1_NAME,
-  &Device1Entries
+    MISC_DYNAMIC_MINOR,
+    DEVICE1_NAME,
+    &Device1Entries
 };
-
 
 static int Device1Init(void)
 {
-  int     Result = -1;
-  UBYTE   Port;
+  int Result = -1;
+  UBYTE Port;
 
-  Result  =  misc_register(&Device1);
+  Result = misc_register(&Device1);
   if (Result)
   {
-    printk("  %s device register failed\n",DEVICE1_NAME);
+    printk("  %s device register failed\n", DEVICE1_NAME);
   }
   else
   {
-      IicCtrl.port_enabled  = 0;
+    IicCtrl.port_enabled = 0;
 
-      for (Port = 0;Port < INPUTS;Port++)
+    for (Port = 0; Port < INPUTS; Port++)
+    {
+      IicConfigured[Port] = 0;
+      IicCtrl.data_package[Port].transfer_state = TRANSFER_IDLE;
+      if (Port == DEBUG_UART)
       {
-        IicConfigured[Port]                         =  0;
-        IicCtrl.data_package[Port].transfer_state   =  TRANSFER_IDLE;
-        if (Port == DEBUG_UART)
-        {
-          PINLow(Port,IIC_PORT_BUFFER_CTRL);
-          PINOutput(Port,IIC_PORT_BUFFER_CTRL);
-        }
+        PINLow(Port, IIC_PORT_BUFFER_CTRL);
+        PINOutput(Port, IIC_PORT_BUFFER_CTRL);
       }
-      fiq_acquire();
-
+    }
+    fiq_acquire();
 
 #ifdef DEBUG
-      printk("  %s device register succes\n",DEVICE1_NAME);
+    printk("  %s device register succes\n",DEVICE1_NAME);
 #endif
   }
 
   return (Result);
 }
-
 
 static void Device1Exit(void)
 {
@@ -555,11 +544,7 @@ static void Device1Exit(void)
 #endif
 }
 
-
-
-
 // MODULE *********************************************************************
-
 
 #ifndef PCASM
 module_param (HwId, charp, 0);
@@ -567,23 +552,23 @@ module_param (HwId, charp, 0);
 
 static int ModuleInit(void)
 {
-  Hw  =  HWID;
+  Hw = HWID;
 
   if (Hw < PLATFORM_START)
   {
-    Hw  =  PLATFORM_START;
+    Hw = PLATFORM_START;
   }
   if (Hw > PLATFORM_END)
   {
-    Hw  =  PLATFORM_END;
+    Hw = PLATFORM_END;
   }
 
 #ifdef DEBUG
   printk("%s init started\n",MODULE_NAME);
 #endif
-  if (request_mem_region(DA8XX_GPIO_BASE,0xD8,MODULE_NAME) >= 0)
+  if (request_mem_region(DA8XX_GPIO_BASE, 0xD8, MODULE_NAME) >= 0)
   {
-    GpioBase  =  (void*)ioremap(DA8XX_GPIO_BASE,0xD8);
+    GpioBase = (void*) ioremap(DA8XX_GPIO_BASE, 0xD8);
     if (GpioBase != NULL)
     {
 #ifdef DEBUG
@@ -598,7 +583,6 @@ static int ModuleInit(void)
 
   return (0);
 }
-
 
 static void ModuleExit(void)
 {
