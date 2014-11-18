@@ -195,6 +195,7 @@ typedef struct
 
 typedef   struct
 {
+  struct file *OpenedBy;
   MOTORSHARED *shared;
   SLONG   IrqTacho;
   SLONG   TachoCnt;
@@ -236,9 +237,7 @@ typedef   struct
   UBYTE   no;
   UBYTE   moving;
   UBYTE   curHold;
-  UBYTE   Type;
   UBYTE   State;
-  UBYTE   Mutex;
 }MOTOR;
 
 
@@ -265,7 +264,7 @@ void      SetDutyMD(ULONG Duty);
 #include  <linux/signal.h>
 #include  <linux/sched.h>
 
-#ifndef   PCASM
+
 #include  <linux/ioport.h>
 #include  <asm/gpio.h>
 #include  <asm/uaccess.h>
@@ -297,9 +296,6 @@ module_exit(ModuleExit);
 
 #include  <mach/mux.h>
 
-#else
-// Keep Eclipse happy
-#endif
 
 
 enum      OutputPortPins
@@ -481,11 +477,18 @@ static void (*SetDuty[NO_OF_OUTPUT_PORTS])(ULONG) =
     SetDutyMA,SetDutyMB,SetDutyMC,SetDutyMD
 };
 
-static UBYTE ReadyStatus = 0;
-static UBYTE TestStatus = 0;
-
 static MOTORSHARED MotorData[NO_OF_OUTPUT_PORTS];
 static MOTORSHARED *pMotor = MotorData;
+
+// Motor commands
+#define PWM_CONNECT       1
+#define PWM_DISCONNECT    2
+#define PWM_RESET         3
+#define PWM_START         4
+#define PWM_STOP          5
+#define PWM_SETTYPE       6
+#define PWM_CLEAR         7
+#define PWM_POWER         8
 
 static struct hrtimer Device1Timer;
 static ktime_t Device1Time;
@@ -535,10 +538,6 @@ static ktime_t Device1Time;
                                             (*pOutputPortPin[Hw][(2 * OUTPUT_PORT_PINS) + SLEEP].pGpio).dir      &= ~pOutputPortPin[Hw][(2 * OUTPUT_PORT_PINS) + SLEEP].Mask;\
                                           }\
                                         }
-
-#define   SETMotorType(Port, NewType)   {\
-                                          Motor[Port].Type = NewType;\
-                                      }
 
 #define   FREERunning24bittimer         ((ULONG)((((ULONG*)(TIMER64P3))[TIM34])>>8))
 
@@ -757,8 +756,6 @@ void SetDutyMD(ULONG Duty)
 
 void StopAndBrakeMotor(UBYTE MotorNo)
 {
-  ReadyStatus &= ~(0x01 << MotorNo);
-  TestStatus &= ~(0x01 << MotorNo);
   Motor[MotorNo].Power = 0;
   Motor[MotorNo].moving = FALSE;
   SetPower(MotorNo, Motor[MotorNo].Power, 0);
@@ -767,8 +764,6 @@ void StopAndBrakeMotor(UBYTE MotorNo)
 
 void StopAndFloatMotor(UBYTE MotorNo)
 {
-  ReadyStatus &= ~(0x01 << MotorNo);
-  TestStatus &= ~(0x01 << MotorNo);
   Motor[MotorNo].Power = 0;
   Motor[MotorNo].moving = FALSE;
   SetPower(MotorNo, Motor[MotorNo].Power, 0);
@@ -1017,33 +1012,28 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
     Motor[No].OldTachoCnt = TmpTacho;
     Motor[No].TimeCnt += Motor[No].TimeInc; // Add or sub so that TimerCnt is 1 mS resolution
 
-    if (FALSE == Motor[No].Mutex)
+    switch (Motor[No].State)
     {
-      switch (Motor[No].State)
-      {
-      case STATE_UNREG:
-      case STATE_BRAKE:
-      case STATE_FLOAT:
-      case STATE_IDLE:
-        break;
+    case STATE_UNREG:
+    case STATE_BRAKE:
+    case STATE_FLOAT:
+    case STATE_IDLE:
+      break;
 
-      case STATE_REG:
-        regulateMotor2(&Motor[No]);
-        break;
-      default:
-        { /* Intentionally left empty */
-        }
-        break;
+    case STATE_REG:
+      regulateMotor2(&Motor[No]);
+      break;
+    default:
+      { /* Intentionally left empty */
       }
-      /* Update shared memory */
-      pMotor[No].time = Motor[No].TimeCnt;
-      pMotor[No].curCnt = Motor[No].curCnt;
-      pMotor[No].curVelocity = Motor[No].curVelocity;
-      pMotor[No].tachoCnt = Motor[No].TachoCnt;
-      pMotor[No].time2 = Motor[No].TimeCnt;
+      break;
     }
-    else
-      locked[No]++;
+    /* Update shared memory */
+    pMotor[No].time = Motor[No].TimeCnt;
+    pMotor[No].curCnt = Motor[No].curCnt;
+    pMotor[No].curVelocity = Motor[No].curVelocity;
+    pMotor[No].tachoCnt = Motor[No].TachoCnt;
+    pMotor[No].time2 = Motor[No].TimeCnt;
   }
   return (HRTIMER_RESTART);
 }
@@ -1104,134 +1094,119 @@ static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
   Locked = TRUE;
   while (Count > 0)
   {
+    SBYTE Port = Buf[1];
+    if (Port < 0 || Port >= NO_OF_OUTPUT_PORTS || ((Motor[Port].OpenedBy == NULL) && (Buf[0] != PWM_CONNECT)))
+    {
+      Locked = FALSE;
+      return -1;
+    }
     switch ((UBYTE) (Buf[0]))
     {
-
-    case opPROGRAM_STOP:
+    case PWM_CONNECT:
       {
-        UBYTE Tmp;
-
-        for (Tmp = 0; Tmp < OUTPUTS; Tmp++)
+        if (Motor[Port].OpenedBy != NULL)
         {
-
-          Motor[Tmp].Mutex = TRUE;
-          ReadyStatus &= ~(0x01 << Tmp);   // Clear Ready flag
-          TestStatus &= ~(0x01 << Tmp);   // Clear Test flag
-
-          Motor[Tmp].Power = 0;
-
-          Motor[Tmp].State = STATE_IDLE;
-          Motor[Tmp].moving = FALSE;
-          SetCoast(Tmp);
-
-          Motor[Tmp].Mutex = FALSE;
+          Locked = FALSE;
+          return -1;
         }
-        Len = 1;
+        Motor[Port].OpenedBy = File;
+        reset(&Motor[Port]);
       }
       break;
 
-    case opOUTPUT_SET_TYPE:
+    case PWM_DISCONNECT:
       {
-        UBYTE Tmp = Buf[1];
-        Motor[Tmp].Mutex = TRUE;
-        SETMotorType(Tmp, Buf[2]); //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
-        StopAndFloatMotor(Tmp);
+        StopAndFloatMotor(Port);
+        pMotor[Port].state = REG_IDLE;
+        Motor[Port].State = STATE_IDLE;
+        Motor[Port].OpenedBy = NULL;
+      }
+      break;
+
+    case PWM_SETTYPE:
+      {
+        StopAndFloatMotor(Port);
         // All counts are reset when motor type changes
-        Motor[Tmp].TachoCnt = 0;
-        Motor[Tmp].curCnt = 0;
-        Motor[Tmp].curVelocity = 0;
-        pMotor[Tmp].tachoCnt = 0;
-        pMotor[Tmp].curVelocity = 0;
-        pMotor[Tmp].curCnt = 0;
-        pMotor[Tmp].state = REG_IDLE;
-        Motor[Tmp].TimeCnt = 0;
-        Motor[Tmp].moveP = getVal(Buf, 3);
-        Motor[Tmp].moveI = getVal(Buf, 7);
-        Motor[Tmp].moveD = getVal(Buf, 11);
-        Motor[Tmp].holdP = getVal(Buf, 15);
-        Motor[Tmp].holdI = getVal(Buf, 19);
-        Motor[Tmp].holdD = getVal(Buf, 23);
-        Motor[Tmp].offset = getVal(Buf, 27);
-        Motor[Tmp].deadBand = getVal(Buf, 31);
-        Motor[Tmp].stallCnt = 0;
-        Motor[Tmp].stallLimit = intToFix(50);
-        Motor[Tmp].stallTime = 1000;
-        Motor[Tmp].TimeInc = SOFT_TIMER_MS;
-        Motor[Tmp].basePower = 0;
-        Motor[Tmp].Power = 0;
-        Motor[Tmp].err1 = 0;
-        Motor[Tmp].err2 = 0;
-        reset(&Motor[Tmp]);
-        Motor[Tmp].State = STATE_IDLE;
-        Motor[Tmp].Mutex = FALSE;
+        Motor[Port].TachoCnt = 0;
+        Motor[Port].curCnt = 0;
+        Motor[Port].curVelocity = 0;
+        pMotor[Port].tachoCnt = 0;
+        pMotor[Port].curVelocity = 0;
+        pMotor[Port].curCnt = 0;
+        pMotor[Port].state = REG_IDLE;
+        Motor[Port].TimeCnt = 0;
+        Motor[Port].moveP = getVal(Buf, 3);
+        Motor[Port].moveI = getVal(Buf, 7);
+        Motor[Port].moveD = getVal(Buf, 11);
+        Motor[Port].holdP = getVal(Buf, 15);
+        Motor[Port].holdI = getVal(Buf, 19);
+        Motor[Port].holdD = getVal(Buf, 23);
+        Motor[Port].offset = getVal(Buf, 27);
+        Motor[Port].deadBand = getVal(Buf, 31);
+        Motor[Port].stallCnt = 0;
+        Motor[Port].stallLimit = intToFix(50);
+        Motor[Port].stallTime = 1000;
+        Motor[Port].TimeInc = SOFT_TIMER_MS;
+        Motor[Port].basePower = 0;
+        Motor[Port].Power = 0;
+        Motor[Port].err1 = 0;
+        Motor[Port].err2 = 0;
+        reset(&Motor[Port]);
+        Motor[Port].State = STATE_IDLE;
         Len = 35;
       }
       break;
 
-    case opOUTPUT_CLR_COUNT:
+    case PWM_CLEAR:
       {
-        UBYTE Tmp = Buf[1];
-        Motor[Tmp].Mutex = TRUE;
-        pMotor[Tmp].tachoCnt = 0;
-        reset(&Motor[Tmp]);
-        Motor[Tmp].Mutex = FALSE;
+        Motor[Port].TachoCnt = 0;
+        pMotor[Port].tachoCnt = 0;
+        reset(&Motor[Port]);
         Len = 2;
       }
       break;
 
-    case opOUTPUT_STOP:
+    case PWM_STOP:
       {
-        UBYTE Tmp = Buf[1];
-
-        Motor[Tmp].Mutex = TRUE;
 
         if (Buf[2])
         {
-          Motor[Tmp].State = STATE_BRAKE;
-          StopAndBrakeMotor(Tmp);
+          Motor[Port].State = STATE_BRAKE;
+          StopAndBrakeMotor(Port);
         }
         else
         {
-          Motor[Tmp].State = STATE_FLOAT;
-          StopAndFloatMotor(Tmp);
+          Motor[Port].State = STATE_FLOAT;
+          StopAndFloatMotor(Port);
         }
-        reset(&Motor[Tmp]);
-        Motor[Tmp].Mutex = FALSE;
+        reset(&Motor[Port]);
         Len = 3;
       }
       break;
 
-    case opOUTPUT_POWER:
+    case PWM_POWER:
       {
-        UBYTE Tmp = Buf[1];
         SLONG power;
 
         CheckSpeedPowerLimits(&(Buf[2]));
-        Motor[Tmp].Mutex = TRUE;
         power = (SLONG) (Buf[2]) * (SLONG) SPEED_PWMCNT_REL;
 
-        if (power != Motor[Tmp].Power)
+        if (power != Motor[Port].Power)
         {
-          Motor[Tmp].Power = power;
-          SetPower(Tmp, power, 0);
+          Motor[Port].Power = power;
+          SetPower(Port, power, 0);
         }
-        Motor[Tmp].State = STATE_UNREG;
-        Motor[Tmp].Mutex = FALSE;
+        Motor[Port].State = STATE_UNREG;
         Len = 3;
       }
       break;
 
-    case opOUTPUT_START:
+    case PWM_START:
       {
-        UBYTE Tmp = Buf[1];
-
-        Motor[Tmp].Mutex = TRUE;
-        //startSubMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10), Buf[15]);
-        startMove(&Motor[Tmp], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10),
+        startMove(&Motor[Port], getVal(Buf, 2), getVal(Buf, 6), getVal(Buf, 10),
             getVal(Buf, 14), getVal(Buf, 18), getVal(Buf, 22), getVal(Buf, 26),
             getVal(Buf, 30), getVal(Buf, 34), getVal(Buf, 38), getVal(Buf, 42),
             getVal(Buf, 46), getVal(Buf, 50), Buf[54]);
-        Motor[Tmp].Mutex = FALSE;
         Len = 55;
 
       }
@@ -1256,17 +1231,32 @@ static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
 {
   int Lng = 0;
 
-  Lng = snprintf(&Buffer[0], Count, "%01u ", ReadyStatus);
-  Lng += snprintf(&Buffer[Lng], Count - Lng, "%01u ", TestStatus);
-
   return (Lng);
+}
+
+static ssize_t Device1Release(struct inode *Inode, struct file *File)
+{
+  // release any open devices
+  int Port;
+  printk("IIC Release %x\n", File);
+  for(Port = 0; Port < NO_OF_OUTPUT_PORTS; Port++)
+    if (Motor[Port].OpenedBy == File)
+    {
+      StopAndFloatMotor(Port);
+      pMotor[Port].state = REG_IDLE;
+      Motor[Port].State = STATE_IDLE;
+      Motor[Port].OpenedBy = NULL;
+      printk("Close motor port %d\n", Port);
+    }
+  return 0;
 }
 
 static const struct file_operations Device1Entries =
 {
     .owner = THIS_MODULE,
     .read = Device1Read,
-    .write = Device1Write
+    .write = Device1Write,
+    .release = Device1Release
 };
 
 static struct miscdevice Device1 =
@@ -1357,12 +1347,9 @@ static int Device1Init(void)
     {
       memset(&Motor[Tmp], 0, sizeof(MOTOR));
 
-      Motor[Tmp].Type = TYPE_NONE;
       Motor[Tmp].State = STATE_IDLE;
-      Motor[Tmp].Mutex = FALSE;
       Motor[Tmp].no = Tmp;
 
-      SETMotorType(Tmp, TYPE_NONE); //  Motor types can be: TYPE_TACHO, TYPE_NONE, TYPE_MINITACHO
     }
 
     /* Float the tacho inputs */
@@ -1374,8 +1361,7 @@ static int Device1Init(void)
     }
 
     /* Setup the PWM peripheals */
-    SETUPPwmModules
-    ;
+    SETUPPwmModules;
 
     /* Setup interrupt for the tacho int pins */
     SetGpioRisingIrq(IRQA_PINNO, IntA);
@@ -1682,13 +1668,6 @@ static ssize_t Device2Write(struct file *File, const char *Buffer, size_t Count,
     loff_t *Data)
 {
   int Lng = 0;
-  SBYTE Buf[20];
-
-  copy_from_user(Buf, Buffer, Count);
-
-  ReadyStatus |= Buf[0];   // Set Ready flag
-  TestStatus |= Buf[0];   // Set Test flag
-
   return (Lng);
 }
 
@@ -1819,9 +1798,9 @@ static void Device2Exit(void)
 
 }
 
-#ifndef PCASM
+
 module_param (HwId, charp, 0);
-#endif
+
 
 static int ModuleInit(void)
 {

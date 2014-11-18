@@ -46,7 +46,7 @@ static void ModuleExit(void);
 
 #include  <linux/sched.h>
 
-#ifndef   PCASM
+
 #include  <linux/hrtimer.h>
 
 #include  <linux/mm.h>
@@ -74,9 +74,7 @@ MODULE_SUPPORTED_DEVICE(DEVICE1_NAME);
 module_init(ModuleInit);
 module_exit(ModuleExit);
 
-#else
-// Keep Eclipse happy
-#endif
+
 
 enum
 {
@@ -809,9 +807,9 @@ static void Device1Exit(void)
 
 // MODULE *********************************************************************
 
-#ifndef PCASM
+
 module_param (HwId, charp, 0);
-#endif
+
 
 static int ModuleInit(void)
 {

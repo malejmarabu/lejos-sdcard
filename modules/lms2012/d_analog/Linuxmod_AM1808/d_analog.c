@@ -299,10 +299,10 @@ IV.   Remember the voltage on pin 1 when connected to an input port
  */
 
 
-#ifndef PCASM
+
 #include  <asm/types.h>
 #include  <linux/time.h>
-#endif
+
 
 #define   HW_ID_SUPPORT
 
@@ -697,7 +697,7 @@ static void ModuleExit(void);
 
 #include  <linux/sched.h>
 
-#ifndef   PCASM
+
 #ifndef DISABLE_PREEMPTED_VM
 #include  <linux/slab.h>
 #endif
@@ -724,9 +724,7 @@ MODULE_SUPPORTED_DEVICE(DEVICE1_NAME);
 module_init(ModuleInit);
 module_exit(ModuleExit);
 
-#else
-// Keep Eclipse happy
-#endif
+
 
 static void __iomem *GpioBase;
 
@@ -775,8 +773,7 @@ void InitGpio(void)
   int Pin;
 
   // unlock
-  REGUnlock
-  ;
+  REGUnlock;
 
   memcpy(InputPortPin, pInputPortPin[Hw], sizeof(EP2_InputPortPin));
   if (memcmp((const void*) InputPortPin, (const void*) pInputPortPin[Hw],
@@ -866,8 +863,7 @@ void InitGpio(void)
   PUDisable;
 
   // lock
-  REGLock
-  ;
+  REGLock;
 }
 
 #define   PINFloat(port,pin)            {\
@@ -1197,19 +1193,15 @@ UWORD SpiUpdate(UWORD DataOut)
 static struct hrtimer Device1Timer;
 static ktime_t Device1Time;
 
-static UBYTE TestMode = 0;
-
 static ANALOG AnalogDefault;
 
 static ANALOG *pAnalog = &AnalogDefault;
 static UWORD *pInputs = (UWORD*) &AnalogDefault;
 
-static UBYTE Device3State = 0;
-
 typedef struct
 {
+  struct file *OpenedBy;
   UWORD Value;
-  UBYTE Connected;
   UBYTE Cmd;
   UBYTE State;
   UBYTE OldState;
@@ -1221,9 +1213,9 @@ INPORT InputPort[NO_OF_INPUT_PORTS];
 
 typedef struct
 {
+  struct file *OpenedBy;
   UWORD Value5Float;
   UWORD Value5Low;
-  UBYTE Connected;
   UBYTE Code;
   UBYTE Type;
   UBYTE State;
@@ -1644,40 +1636,38 @@ enum DCM_STATE
 };
 
 char DcmStateText[DCM_STATES][50] =
-{"DCM_INIT", "DCM_FLOATING_DELAY", "DCM_FLOATING\n", "DCM_WAITING_FOR_PIN5_LOW",
-    "DCM_WAITING_FOR_PIN6_LOW", "DCM_CONNECTION", "DCM_PIN2_LOW",
+{
+    "DCM_INIT",
+    "DCM_FLOATING_DELAY",
+    "DCM_FLOATING",
+    "DCM_WAITING_FOR_PIN5_LOW",
+    "DCM_WAITING_FOR_PIN6_LOW",
+    "DCM_CONNECTION",
+    "DCM_PIN2_LOW",
     "DCM_NXT_TOUCH_CHECK",
 #ifndef DISABLE_OLD_COLOR
-    "DCM_NXT_COLOR_INIT", "DCM_NXT_COLOR_WAIT", "DCM_NXT_COLOR_START",
+    "DCM_NXT_COLOR_INIT",
+    "DCM_NXT_COLOR_WAIT",
+    "DCM_NXT_COLOR_START",
     "DCM_NXT_COLOR_BUSY",
 #endif
-    "DCM_CONNECTED_WAITING_FOR_PIN2_HIGH", "DCM_PIN1_LOADED",
-    "DCM_CONNECTED_WAITING_FOR_PIN1_TO_FLOAT", "DCM_PIN6_HIGH", "DCM_PIN5_LOW",
-    "DCM_CONNECTED_WAITING_FOR_PIN5_HIGH", "DCM_CONNECTED_WAITING_FOR_PIN6_LOW",
-    "DCM_CONNECTED_WAITING_FOR_PORT_OPEN", "DCM_DISABLED"};
+    "DCM_CONNECTED_WAITING_FOR_PIN2_HIGH",
+    "DCM_PIN1_LOADED",
+    "DCM_CONNECTED_WAITING_FOR_PIN1_TO_FLOAT",
+    "DCM_PIN6_HIGH",
+    "DCM_PIN5_LOW",
+    "DCM_CONNECTED_WAITING_FOR_PIN5_HIGH",
+    "DCM_CONNECTED_WAITING_FOR_PIN6_LOW",
+    "DCM_CONNECTED_WAITING_FOR_PORT_OPEN",
+    "DCM_DISABLED"
+};
 
 INPORT InputPortDefault =
-{0, 0, DCM_DISABLED, -1, 0, 0};
+{NULL, 0, DCM_DISABLED, -1, 0, 0};
 
 OUTPORT OutputPortDefault =
-{0, 0, 0, 0, 0, DCM_DISABLED, -1, 0, 0, };
+{NULL, 0, 0, 0, 0, DCM_DISABLED, -1, 0, 0, };
 
-static void InputPortFloat(int Port)
-{
-  PINLow(Port, INPUT_PORT_PIN1);
-  PINFloat(Port, INPUT_PORT_PIN2);
-  PINFloat(Port, INPUT_PORT_PIN5);
-  PINFloat(Port, INPUT_PORT_PIN6);
-  PINHigh(Port, INPUT_PORT_BUF);
-}
-
-static void OutputPortFloat(int Port)
-{
-  POUTLow(Port, OUTPUT_PORT_PIN1);
-  POUTLow(Port, OUTPUT_PORT_PIN2);
-  POUTLow(Port, OUTPUT_PORT_PIN5W);
-  POUTFloat(Port, OUTPUT_PORT_PIN6);
-}
 
 UWORD Device1GetInputPins(UBYTE Port)
 {
@@ -1962,280 +1952,6 @@ static void Device1Exit(void)
 #endif
 }
 
-// DEVICE2 ********************************************************************
-
-#define   BUFFER_LNG      16
-
-static int Device2Ioctl(struct inode *pNode, struct file *File,
-    unsigned int Request, unsigned long Pointer)
-{
-  int Result = 0;
-  TSTPIN Tstpin;
-  int Poi;
-  int Lng;
-  UWORD Pins;
-  UBYTE Port;
-  UBYTE Tmp;
-
-  copy_from_user((void*) &Tstpin, (void*) Pointer, sizeof(TSTPIN));
-
-  Port = Tstpin.Port;
-  Lng = (int) Tstpin.Length;
-
-  switch (Request)
-  {
-  case TST_PIN_OFF:
-    { // Normal mode
-
-      Device3State = 0;
-      TestMode = 0;
-      for (Port = 0; Port < INPUTS; Port++)
-      {
-        InputPort[Port].State = DCM_INIT;
-      }
-      for (Port = 0; Port < OUTPUTS; Port++)
-      {
-        OutputPort[Port].State = DCM_INIT;
-      }
-    }
-    break;
-
-  case TST_PIN_ON:
-    { // Test mode
-
-      Device3State = 0;
-      TestMode = 1;
-      for (Port = 0; Port < INPUTS; Port++)
-      {
-        InputPortFloat(Port);
-        (*pAnalog).InDcm[Port] = TYPE_NONE;
-        (*pAnalog).InConn[Port] = CONN_NONE;
-      }
-
-      for (Port = 0; Port < OUTPUTS; Port++)
-      {
-        OutputPortFloat(Port);
-        (*pAnalog).OutDcm[Port] = TYPE_NONE;
-        (*pAnalog).OutConn[Port] = CONN_NONE;
-      }
-    }
-    break;
-
-  case TST_PIN_READ:
-    { // Read pins
-
-      Poi = 0;
-
-      if (Lng)
-      {
-        Lng--;
-
-        if ((Port >= 0) && (Port < INPUTS))
-        {
-          Pins = Device1GetInputPins(Port);
-          for (Tmp = 0; (Poi < Lng) && (Tmp < INPUT_PORT_PINS); Tmp++)
-          {
-            if ((Pins & 0x0001))
-            {
-              Tstpin.String[Poi] = '1';
-            }
-            else
-            {
-              Tstpin.String[Poi] = '0';
-            }
-            Pins >>= 1;
-            Poi++;
-          }
-        }
-        if (Port >= (INPUTS * CHAIN_DEPT))
-        {
-          Port -= (INPUTS * CHAIN_DEPT);
-          if (Port < OUTPUTS)
-          {
-            Pins = Device1GetOutputPins(Port);
-            for (Tmp = 0; (Poi < Lng) && (Tmp < OUTPUT_PORT_PINS); Tmp++)
-            {
-              if ((Pins & 0x0001))
-              {
-                Tstpin.String[Poi] = '1';
-              }
-              else
-              {
-                Tstpin.String[Poi] = '0';
-              }
-              Pins >>= 1;
-              Poi++;
-            }
-          }
-        }
-        for (; Poi < Lng; Poi++)
-        {
-          Tstpin.String[Poi] = ' ';
-        }
-        Tstpin.String[Poi] = 0;
-        Poi++;
-      }
-
-      copy_to_user((void*) Pointer, (void*) &Tstpin, sizeof(TSTPIN));
-    }
-    break;
-
-  case TST_PIN_WRITE:
-    { // Write pins
-
-      Poi = 0;
-
-      if ((Lng > 0) && (Lng < BUFFER_LNG))
-      {
-
-        if ((Port >= 0) && (Port < INPUTS))
-        {
-          for (Tmp = 0; (Poi < Lng) && (Tmp < INPUT_PORT_PINS); Tmp++)
-          {
-            if (Tstpin.String[Poi] == '0')
-            {
-              PINLow(Port, Tmp);
-            }
-            if (Tstpin.String[Poi] == '1')
-            {
-              PINHigh(Port, Tmp);
-            }
-            if ((Tstpin.String[Poi] == 'x') || (Tstpin.String[Poi] == 'X'))
-            {
-              PINFloat(Port, Tmp);
-            }
-            Poi++;
-          }
-        }
-        if (Port >= (INPUTS * CHAIN_DEPT))
-        {
-          Port -= (INPUTS * CHAIN_DEPT);
-          if (Port < OUTPUTS)
-          {
-            Pins = Device1GetOutputPins(Port);
-            for (Tmp = 0; (Poi < Lng) && (Tmp < OUTPUT_PORT_PINS); Tmp++)
-            {
-              if (Tstpin.String[Poi] == '0')
-              {
-                POUTLow(Port, Tmp);
-              }
-              if (Tstpin.String[Poi] == '1')
-              {
-                POUTHigh(Port, Tmp);
-              }
-              if ((Tstpin.String[Poi] == 'x') || (Tstpin.String[Poi] == 'X'))
-              {
-                POUTFloat(Port, Tmp);
-              }
-              Poi++;
-            }
-          }
-        }
-      }
-    }
-    break;
-  }
-
-  return (Result);
-}
-
-static ssize_t Device2Write(struct file *File, const char *Buffer, size_t Count,
-    loff_t *Data)
-{
-  int Lng = 0;
-
-  return (Lng);
-}
-
-static ssize_t Device2Read(struct file *File, char *Buffer, size_t Count,
-    loff_t *Offset)
-{
-  int Lng = 0;
-  UWORD Pins;
-  UBYTE Port;
-  UBYTE Tmp;
-
-  if (Count >= (INPUTS * (INPUT_PORT_PINS + OUTPUT_PORT_PINS + 1) + 2))
-  {
-    for (Port = 0; Port < INPUTS; Port++)
-    {
-      Pins = Device1GetInputPins(Port);
-      for (Tmp = 0; Tmp < INPUT_PORT_PINS; Tmp++)
-      {
-        if ((Pins & 0x0001))
-        {
-          Buffer[Lng++] = '1';
-        }
-        else
-        {
-          Buffer[Lng++] = '0';
-        }
-        Pins >>= 1;
-      }
-      Pins = Device1GetOutputPins(Port);
-      for (Tmp = 0; Tmp < OUTPUT_PORT_PINS; Tmp++)
-      {
-        if ((Pins & 0x0001))
-        {
-          Buffer[Lng++] = '1';
-        }
-        else
-        {
-          Buffer[Lng++] = '0';
-        }
-        Pins >>= 1;
-      }
-      Buffer[Lng++] = ' ';
-    }
-
-    Buffer[Lng++] = '\r';
-    Buffer[Lng++] = 0;
-  }
-
-  return (Lng);
-}
-
-static const struct file_operations Device2Entries =
-{
-    .owner = THIS_MODULE,
-    .read = Device2Read,
-    .write = Device2Write,
-    .ioctl = Device2Ioctl
-};
-
-static struct miscdevice Device2 =
-{
-    MISC_DYNAMIC_MINOR,
-    DEVICE2_NAME,
-    &Device2Entries
-};
-
-static int Device2Init(void)
-{
-  int Result = -1;
-
-  Result = misc_register(&Device2);
-  if (Result)
-  {
-    printk("  %s device register failed\n", DEVICE2_NAME);
-  }
-  else
-  {
-#ifdef DEBUG
-    printk("  %s device register succes\n",DEVICE2_NAME);
-#endif
-  }
-
-  return (Result);
-}
-
-static void Device2Exit(void)
-{
-  misc_deregister(&Device2);
-#ifdef DEBUG
-  printk("  %s device unregistered\n",DEVICE2_NAME);
-#endif
-}
 
 // DEVICE3 ********************************************************************
 
@@ -2256,12 +1972,9 @@ static void Device2Exit(void)
 static struct hrtimer Device3Timer;
 static ktime_t Device3Time;
 
-static UWORD Device3StateTimer;
-
 #ifndef DISABLE_OLD_COLOR
 
 #define   NXTCOLOR_BYTES            (12 * 4 + 3 * 2)
-static UBYTE NxtColorBuffer[INPUTS][NXTCOLOR_BYTES];
 #define   CLOCK   INPUT_PORT_PIN5
 #define   DATA    INPUT_PORT_PIN6
 
@@ -2416,21 +2129,7 @@ static int readCalibration(int Port)
   crc += readByte(Port);
   crc &= 0xffff;
   msleep(1);
-  /*
-   if (crc != crcVal)
-   {
-   LCD.clear();
-   for (int i = 0; i < 4; i++)
-   for(int j = 0; j < 3; j++)
-   LCD.drawString(Integer.toHexString(calData[j][i]), j*5, i);
-   LCD.drawString(Integer.toHexString(calLimits[0]), 0, 5);
-   LCD.drawString(Integer.toHexString(calLimits[1]), 8, 5);
-
-   LCD.drawString(Integer.toHexString(crc), 0, 6);
-   LCD.drawString(Integer.toHexString(crcVal), 8, 6);
-   Delay.msDelay(10000);
-   }*/
-  printk("crc calc %x val %x\n", crc, crcVal);
+  //printk("crc calc %x val %x\n", crc, crcVal);
   return crc == crcVal;
 }
 
@@ -2454,32 +2153,53 @@ static int initSensor(int Port, int mode)
 
 void NxtColorCommStart(UBYTE Port, UBYTE Cmd)
 {
-  printk("Start Cmd %x Latched %x\n", NxtcolorCmd[Port],
-      NxtcolorLatchedCmd[Port]);
+  //printk("Start Cmd %x Latched %x\n", NxtcolorCmd[Port], NxtcolorLatchedCmd[Port]);
   NxtcolorCmd[Port] = Cmd;
   msleep(100);
-  printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
+  //printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
   NxtColorActive[Port] = 1;
-  printk("Start color port %d %x\n", Port, Cmd);
+  //printk("Start color port %d %x\n", Port, Cmd);
   msleep(100);
-  printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
-  printk("active %x\n", Nxtcolor[Port]);
+  //printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
+  //printk("active %x\n", Nxtcolor[Port]);
 
 }
 
 void NxtColorCommStop(UBYTE Port)
 {
-  printk("active %x\n", Nxtcolor[Port]);
-  printk("Stop Cmd %x Latched %x\n", NxtcolorCmd[Port],
-      NxtcolorLatchedCmd[Port]);
+  //printk("active %x\n", Nxtcolor[Port]);
+  //printk("Stop Cmd %x Latched %x\n", NxtcolorCmd[Port],NxtcolorLatchedCmd[Port]);
   NxtColorActive[Port] = 0;
   NxtcolorCmd[Port] = 0;
   msleep(100);
-  printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
-  printk("active %x\n", Nxtcolor[Port]);
+  //printk("Latched %x\n", NxtcolorLatchedCmd[Port]);
+  //printk("active %x\n", Nxtcolor[Port]);
 }
 
 #endif
+
+static void InputPortFloat(int Port)
+{
+#ifndef DISABLE_OLD_COLOR
+  if (NxtColorActive[Port])
+  {
+    NxtColorCommStop(Port);
+  }
+#endif
+  PINLow(Port, INPUT_PORT_PIN1);
+  PINFloat(Port, INPUT_PORT_PIN2);
+  PINFloat(Port, INPUT_PORT_PIN5);
+  PINFloat(Port, INPUT_PORT_PIN6);
+  PINHigh(Port, INPUT_PORT_BUF);
+}
+
+static void OutputPortFloat(int Port)
+{
+  POUTLow(Port, OUTPUT_PORT_PIN1);
+  POUTLow(Port, OUTPUT_PORT_PIN2);
+  POUTLow(Port, OUTPUT_PORT_PIN5W);
+  POUTFloat(Port, OUTPUT_PORT_PIN6);
+}
 
 static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
 {
@@ -2489,713 +2209,656 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
 
   hrtimer_forward_now(pTimer, Device3Time);
 
-  switch (Device3State)
-  {
-  case 0:
-    {
-      if (TestMode == 0)
-      {
-        Device3State = 1;
-      }
-    }
-    break;
+  for (Port = 0; Port < NO_OF_INPUT_PORTS; Port++)
+  { // look at one port at a time
 
-  case 1:
+    switch (InputPort[Port].State)
     {
-//      IGENOff;
-      Device3StateTimer = 0;
-      Device3State++;
-    }
-    break;
-
-  case 2:
-    {
-      if (++Device3StateTimer >= (DCM_DEVICE_RESET_TIME / DCM_TIMER_RESOLUTION))
-      {
-//        IGENOn;
-        Device3State++;
-      }
-    }
-    break;
-
-  default:
-    {
-      for (Port = 0; Port < NO_OF_INPUT_PORTS; Port++)
-      { // look at one port at a time
-
-        switch (InputPort[Port].State)
-        {
-        case DCM_INIT:
-          { // set input port inactive
+    case DCM_INIT:
+      { // set input port inactive
 
 #ifndef DISABLE_OLD_COLOR
-            //NxtColorActive[Port]       =  0;
-            //NxtColorCommStop(Port);
+        //NxtColorActive[Port]       =  0;
+        //NxtColorCommStop(Port);
 #endif
-            InputPortFloat(Port);
-            (*pAnalog).InDcm[Port] = TYPE_NONE;
-            (*pAnalog).InConn[Port] = CONN_NONE;
-            InputPort[Port].Timer = 0;
-            InputPort[Port].Event = 0;
-            InputPort[Port].State = DCM_FLOATING_DELAY;
-          }
-          break;
+        InputPortFloat(Port);
+        (*pAnalog).InDcm[Port] = TYPE_NONE;
+        (*pAnalog).InConn[Port] = CONN_NONE;
+        InputPort[Port].Timer = 0;
+        InputPort[Port].Event = 0;
+        InputPort[Port].State = DCM_FLOATING_DELAY;
+      }
+      break;
 
-        case DCM_FLOATING_DELAY:
-          { // wait for port pins to float
+    case DCM_FLOATING_DELAY:
+      { // wait for port pins to float
 
-            if (++(InputPort[Port].Timer)
-                >= (DCM_FLOAT_DELAY / DCM_TIMER_RESOLUTION))
-            {
-              InputPort[Port].Timer = 0;
-              InputPort[Port].State = DCM_FLOATING;
-            }
-          }
-          break;
+        if (++(InputPort[Port].Timer)
+            >= (DCM_FLOAT_DELAY / DCM_TIMER_RESOLUTION))
+        {
+          InputPort[Port].Timer = 0;
+          InputPort[Port].State = DCM_FLOATING;
+        }
+      }
+      break;
 
-        case DCM_FLOATING:
-          { // pins floating - check and for connection event
+    case DCM_FLOATING:
+      { // pins floating - check and for connection event
 
-            Event = 0;
-            if (!(PINRead(Port, INPUT_PORT_PIN2)))
-            { // pin 2 low
+        Event = 0;
+        if (!(PINRead(Port, INPUT_PORT_PIN2)))
+        { // pin 2 low
 
-              Event |= (0x01 << INPUT_PORT_PIN2);
-            }
-            if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_5V))
-            { // pin 1 loaded
+          Event |= (0x01 << INPUT_PORT_PIN2);
+        }
+        if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_5V))
+        { // pin 1 loaded
 
-              Event |= (0x01 << INPUT_PORT_VALUE);
-            }
-            if (!(PINRead(Port, INPUT_PORT_PIN5)))
-            { // pin 5 low
+          Event |= (0x01 << INPUT_PORT_VALUE);
+        }
+        if (!(PINRead(Port, INPUT_PORT_PIN5)))
+        { // pin 5 low
 
-              Event |= (0x01 << INPUT_PORT_PIN5);
-            }
-            if ((PINRead(Port, INPUT_PORT_PIN6)))
-            { // pin 6 high
+          Event |= (0x01 << INPUT_PORT_PIN5);
+        }
+        if ((PINRead(Port, INPUT_PORT_PIN6)))
+        { // pin 6 high
 
-              Event |= (0x01 << INPUT_PORT_PIN6);
-            }
-            if (InputPort[Port].Event != Event)
-            { // pins has changed - reset timer
+          Event |= (0x01 << INPUT_PORT_PIN6);
+        }
+        if (InputPort[Port].Event != Event)
+        { // pins has changed - reset timer
 
 #ifdef DEBUG
-              printk("i ! %d Event = %02X Old = %02X\n",Port,Event,InputPort[Port].Event);
+          printk("i ! %d Event = %02X Old = %02X\n",Port,Event,InputPort[Port].Event);
 #endif
-              InputPort[Port].Event = Event;
-              InputPort[Port].Timer = 0;
-            }
+          InputPort[Port].Event = Event;
+          InputPort[Port].Timer = 0;
+        }
 
-            if (InputPort[Port].Event)
-            { // some event
+        if (InputPort[Port].Event)
+        { // some event
 
-              if (++(InputPort[Port].Timer)
-                  >= (DCM_CONNECT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
-              {
-                // some event is stable
+          if (++(InputPort[Port].Timer)
+              >= (DCM_CONNECT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
+          {
+            // some event is stable
 
-                InputPort[Port].State = DCM_CONNECTION;
-              }
-            }
-
+            InputPort[Port].State = DCM_CONNECTION;
           }
-          break;
+        }
 
-        case DCM_CONNECTION:
-          { // something is connected - try to evaluate
+      }
+      break;
 
-            if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN2))
-            { // pin 2 is low
+    case DCM_CONNECTION:
+      { // something is connected - try to evaluate
 
-              InputPort[Port].State = DCM_PIN2_LOW;
+        if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN2))
+        { // pin 2 is low
+
+          InputPort[Port].State = DCM_PIN2_LOW;
+        }
+        else
+        {
+          if (InputPort[Port].Event & (0x01 << INPUT_PORT_VALUE))
+          { // pin 1 is loaded
+
+            InputPort[Port].State = DCM_PIN1_LOADED;
+          }
+          else
+          {
+            if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6))
+            { // pin 6 is high
+
+              InputPort[Port].State = DCM_PIN6_HIGH;
             }
             else
             {
-              if (InputPort[Port].Event & (0x01 << INPUT_PORT_VALUE))
-              { // pin 1 is loaded
+              if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6))
+              { // pin 5 is low
 
-                InputPort[Port].State = DCM_PIN1_LOADED;
+                InputPort[Port].State = DCM_PIN5_LOW;
               }
               else
-              {
-                if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6))
-                { // pin 6 is high
+              { // ?
 
-                  InputPort[Port].State = DCM_PIN6_HIGH;
-                }
-                else
-                {
-                  if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6))
-                  { // pin 5 is low
-
-                    InputPort[Port].State = DCM_PIN5_LOW;
-                  }
-                  else
-                  { // ?
-
-                    InputPort[Port].State = DCM_INIT;
-                  }
-                }
+                InputPort[Port].State = DCM_INIT;
               }
             }
+          }
+        }
 #ifndef DISABLE_FAST_DATALOG_BUFFER
-            (*pAnalog).Actual[Port] = 0;
-            (*pAnalog).LogIn[Port] = 0;
-            (*pAnalog).LogOut[Port] = 0;
+        (*pAnalog).Actual[Port] = 0;
+        (*pAnalog).LogIn[Port] = 0;
+        (*pAnalog).LogOut[Port] = 0;
+#endif
+      }
+      break;
+
+    case DCM_PIN2_LOW:
+      {
+        InputPortFloat(Port);
+        InputPort[Port].Timer = 0;
+        InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN2_HIGH;
+
+        if ((!(InputPort[Port].Event & (0x01 << INPUT_PORT_PIN5)))
+            && (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6)))
+        { // pin 5 and 6 is high
+
+          if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_GND))
+          { // nxt color sensor
+
+            (*pAnalog).InDcm[Port] = TYPE_NXT_COLOR;
+#ifndef DISABLE_OLD_COLOR
+            (*pAnalog).InConn[Port] = CONN_NXT_COLOR;
+            //InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
+#else
+            (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
 #endif
           }
-          break;
+          else
+          { // nxt IIC sensor
 
-        case DCM_PIN2_LOW:
-          {
-            InputPort[Port].Connected = 1;
-            InputPortFloat(Port);
-            InputPort[Port].Timer = 0;
-            InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN2_HIGH;
+            (*pAnalog).InDcm[Port] = TYPE_NXT_IIC;
+            (*pAnalog).InConn[Port] = CONN_NXT_IIC;
+          }
+        }
+        else
+        {
+          if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN5))
+          { // nxt light sensor
 
-            if ((!(InputPort[Port].Event & (0x01 << INPUT_PORT_PIN5)))
-                && (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6)))
-            { // pin 5 and 6 is high
+            if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6))
+            { // nxt test sensor
 
-              if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_GND))
-              { // nxt color sensor
-
-                (*pAnalog).InDcm[Port] = TYPE_NXT_COLOR;
-#ifndef DISABLE_OLD_COLOR
-                (*pAnalog).InConn[Port] = CONN_NXT_COLOR;
-                //InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
-#else
-                (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
-#endif
-              }
-              else
-              { // nxt IIC sensor
-
-                (*pAnalog).InDcm[Port] = TYPE_NXT_IIC;
-                (*pAnalog).InConn[Port] = CONN_NXT_IIC;
-              }
+              (*pAnalog).InDcm[Port] = TYPE_NXT_TEST;
+              (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
             }
             else
             {
-              if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN5))
-              { // nxt light sensor
-
-                if (InputPort[Port].Event & (0x01 << INPUT_PORT_PIN6))
-                { // nxt test sensor
-
-                  (*pAnalog).InDcm[Port] = TYPE_NXT_TEST;
-                  (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
-                }
-                else
-                {
-                  (*pAnalog).InDcm[Port] = TYPE_NXT_LIGHT;
-                  (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
-                }
-              }
-              else
-              {
-                if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_GND))
-                { // nxt color sensor
-
-                  (*pAnalog).InDcm[Port] = TYPE_NXT_COLOR;
-#ifndef DISABLE_OLD_COLOR
-                  (*pAnalog).InConn[Port] = CONN_NXT_COLOR;
-                  //InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
-#else
-                  (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
-#endif
-                }
-                else
-                {
-                  if ((*pAnalog).InPin1[Port] > VtoC(IN1_NEAR_5V))
-                  { // nxt touch sensor
-
-                    (*pAnalog).InDcm[Port] = TYPE_NXT_TOUCH;
-                    (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
-                  }
-                  else
-                  {
-                    if (((*pAnalog).InPin1[Port] > VtoC(IN1_TOUCH_LOW))
-                        && ((*pAnalog).InPin1[Port] < VtoC(IN1_TOUCH_HIGH)))
-                    { // nxt touch sensor
-
-                      InputPort[Port].Timer = 0;
-                      InputPort[Port].Value = (*pAnalog).InPin1[Port];
-                      InputPort[Port].State = DCM_NXT_TOUCH_CHECK;
-                    }
-                    else
-                    { // nxt sound sensor
-
-                      (*pAnalog).InDcm[Port] = TYPE_NXT_SOUND;
-                      (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
-                    }
-                  }
-
-                }
-              }
+              (*pAnalog).InDcm[Port] = TYPE_NXT_LIGHT;
+              (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
             }
           }
-          break;
-
-        case DCM_NXT_TOUCH_CHECK:
+          else
           {
-            if (++(InputPort[Port].Timer)
-                >= (DCM_TOUCH_DELAY / DCM_TIMER_RESOLUTION))
+            if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_GND))
+            { // nxt color sensor
+
+              (*pAnalog).InDcm[Port] = TYPE_NXT_COLOR;
+#ifndef DISABLE_OLD_COLOR
+              (*pAnalog).InConn[Port] = CONN_NXT_COLOR;
+              //InputPort[Port].State       =  DCM_NXT_COLOR_INIT;
+#else
+              (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
+#endif
+            }
+            else
             {
-              InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN2_HIGH;
-              if (((*pAnalog).InPin1[Port] > (InputPort[Port].Value - 10))
-                  && ((*pAnalog).InPin1[Port] < (InputPort[Port].Value + 10)))
+              if ((*pAnalog).InPin1[Port] > VtoC(IN1_NEAR_5V))
               { // nxt touch sensor
 
                 (*pAnalog).InDcm[Port] = TYPE_NXT_TOUCH;
                 (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
               }
               else
-              { // nxt sound sensor
-
-                (*pAnalog).InDcm[Port] = TYPE_NXT_SOUND;
-                (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
-              }
-            }
-          }
-          break;
-
-        case DCM_CONNECTED_WAITING_FOR_PIN2_HIGH:
-          {
-            if (PINRead(Port, INPUT_PORT_PIN2))
-            {
-              if (++(InputPort[Port].Timer)
-                  >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
               {
-                InputPort[Port].Connected = 0;
-                InputPort[Port].State = DCM_INIT;
+                if (((*pAnalog).InPin1[Port] > VtoC(IN1_TOUCH_LOW))
+                    && ((*pAnalog).InPin1[Port] < VtoC(IN1_TOUCH_HIGH)))
+                { // nxt touch sensor
+
+                  InputPort[Port].Timer = 0;
+                  InputPort[Port].Value = (*pAnalog).InPin1[Port];
+                  InputPort[Port].State = DCM_NXT_TOUCH_CHECK;
+                }
+                else
+                { // nxt sound sensor
+
+                  (*pAnalog).InDcm[Port] = TYPE_NXT_SOUND;
+                  (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
+                }
               }
-            }
-            else
-            {
-              InputPort[Port].Timer = 0;
+
             }
           }
-          break;
+        }
+      }
+      break;
 
-        case DCM_PIN1_LOADED:
-          {
-            if ((*pAnalog).InPin1[Port] > VtoC(IN1_NEAR_PIN2))
-            {
-              (*pAnalog).InDcm[Port] = TYPE_ERROR;
-              (*pAnalog).InConn[Port] = CONN_ERROR;
-            }
-            else
-            {
-              if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_GND))
-              {
-                (*pAnalog).InDcm[Port] = TYPE_UNKNOWN;
-                (*pAnalog).InConn[Port] = CONN_INPUT_UART;
-              }
-              else
-              {
-                (*pAnalog).InDcm[Port] = TYPE_UNKNOWN;
-                (*pAnalog).InConn[Port] = CONN_INPUT_DUMB;
-              }
-            }
-            InputPort[Port].Connected = 1;
-            InputPort[Port].Timer = 0;
-            InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN1_TO_FLOAT;
+    case DCM_NXT_TOUCH_CHECK:
+      {
+        if (++(InputPort[Port].Timer)
+            >= (DCM_TOUCH_DELAY / DCM_TIMER_RESOLUTION))
+        {
+          InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN2_HIGH;
+          if (((*pAnalog).InPin1[Port] > (InputPort[Port].Value - 10))
+              && ((*pAnalog).InPin1[Port] < (InputPort[Port].Value + 10)))
+          { // nxt touch sensor
+
+            (*pAnalog).InDcm[Port] = TYPE_NXT_TOUCH;
+            (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
           }
-          break;
+          else
+          { // nxt sound sensor
 
-        case DCM_CONNECTED_WAITING_FOR_PIN1_TO_FLOAT:
-          {
-            if ((*pAnalog).InPin1[Port] > VtoC(IN1_NEAR_5V))
-            { // pin 1 floating
-
-              if (++(InputPort[Port].Timer)
-                  >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
-              {
-                InputPort[Port].Connected = 0;
-                InputPort[Port].State = DCM_INIT;
-              }
-            }
-            else
-            {
-              InputPort[Port].Timer = 0;
-            }
+            (*pAnalog).InDcm[Port] = TYPE_NXT_SOUND;
+            (*pAnalog).InConn[Port] = CONN_NXT_DUMB;
           }
-          break;
+        }
+      }
+      break;
 
-        case DCM_PIN6_HIGH:
-          { // nxt IIC sensor
-
-            (*pAnalog).InDcm[Port] = TYPE_NXT_IIC;
-            (*pAnalog).InConn[Port] = CONN_NXT_IIC;
-            InputPort[Port].Connected = 1;
-            InputPort[Port].Timer = 0;
-            InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN6_LOW;
-          }
-          break;
-
-        case DCM_CONNECTED_WAITING_FOR_PIN6_LOW:
-          {
-            if (!(PINRead(Port, INPUT_PORT_PIN6)))
-            {
-              if (++(InputPort[Port].Timer)
-                  >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
-              {
-                InputPort[Port].Connected = 0;
-                InputPort[Port].State = DCM_INIT;
-              }
-            }
-            else
-            {
-              InputPort[Port].Timer = 0;
-            }
-          }
-          break;
-
-        case DCM_PIN5_LOW:
-          {
-            (*pAnalog).InDcm[Port] = TYPE_ERROR;
-            (*pAnalog).InConn[Port] = CONN_ERROR;
-            InputPort[Port].Connected = 1;
-            InputPort[Port].Timer = 0;
-            InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN5_HIGH;
-          }
-          break;
-
-        case DCM_CONNECTED_WAITING_FOR_PIN5_HIGH:
-          {
-            if (!(PINRead(Port, INPUT_PORT_PIN5)))
-            {
-              if (++(InputPort[Port].Timer)
-                  >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
-              {
-                InputPort[Port].Connected = 0;
-                InputPort[Port].State = DCM_INIT;
-              }
-            }
-            else
-            {
-              InputPort[Port].Timer = 0;
-            }
-          }
-          break;
-
-        case DCM_DISABLED:
-          // Do nothing
-          break;
-
-        default:
+    case DCM_CONNECTED_WAITING_FOR_PIN2_HIGH:
+      {
+        if (PINRead(Port, INPUT_PORT_PIN2))
+        {
+          if (++(InputPort[Port].Timer)
+              >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
           {
             InputPort[Port].State = DCM_INIT;
           }
-          break;
-
         }
-#ifdef DEBUG
-        if (InputPort[Port].OldState != InputPort[Port].State)
+        else
         {
-          InputPort[Port].OldState = InputPort[Port].State;
-
-          printk("i   %d %s\n",Port,DcmStateText[InputPort[Port].State]);
+          InputPort[Port].Timer = 0;
         }
+      }
+      break;
+
+    case DCM_PIN1_LOADED:
+      {
+        if ((*pAnalog).InPin1[Port] > VtoC(IN1_NEAR_PIN2))
+        {
+          (*pAnalog).InDcm[Port] = TYPE_ERROR;
+          (*pAnalog).InConn[Port] = CONN_ERROR;
+        }
+        else
+        {
+          if ((*pAnalog).InPin1[Port] < VtoC(IN1_NEAR_GND))
+          {
+            (*pAnalog).InDcm[Port] = TYPE_UNKNOWN;
+            (*pAnalog).InConn[Port] = CONN_INPUT_UART;
+          }
+          else
+          {
+            (*pAnalog).InDcm[Port] = TYPE_UNKNOWN;
+            (*pAnalog).InConn[Port] = CONN_INPUT_DUMB;
+          }
+        }
+        InputPort[Port].Timer = 0;
+        InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN1_TO_FLOAT;
+      }
+      break;
+
+    case DCM_CONNECTED_WAITING_FOR_PIN1_TO_FLOAT:
+      {
+        if ((*pAnalog).InPin1[Port] > VtoC(IN1_NEAR_5V))
+        { // pin 1 floating
+
+          if (++(InputPort[Port].Timer)
+              >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
+          {
+            InputPort[Port].State = DCM_INIT;
+          }
+        }
+        else
+        {
+          InputPort[Port].Timer = 0;
+        }
+      }
+      break;
+
+    case DCM_PIN6_HIGH:
+      { // nxt IIC sensor
+
+        (*pAnalog).InDcm[Port] = TYPE_NXT_IIC;
+        (*pAnalog).InConn[Port] = CONN_NXT_IIC;
+        InputPort[Port].Timer = 0;
+        InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN6_LOW;
+      }
+      break;
+
+    case DCM_CONNECTED_WAITING_FOR_PIN6_LOW:
+      {
+        if (!(PINRead(Port, INPUT_PORT_PIN6)))
+        {
+          if (++(InputPort[Port].Timer)
+              >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
+          {
+            InputPort[Port].State = DCM_INIT;
+          }
+        }
+        else
+        {
+          InputPort[Port].Timer = 0;
+        }
+      }
+      break;
+
+    case DCM_PIN5_LOW:
+      {
+        (*pAnalog).InDcm[Port] = TYPE_ERROR;
+        (*pAnalog).InConn[Port] = CONN_ERROR;
+        InputPort[Port].Timer = 0;
+        InputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PIN5_HIGH;
+      }
+      break;
+
+    case DCM_CONNECTED_WAITING_FOR_PIN5_HIGH:
+      {
+        if (!(PINRead(Port, INPUT_PORT_PIN5)))
+        {
+          if (++(InputPort[Port].Timer)
+              >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
+          {
+            InputPort[Port].State = DCM_INIT;
+          }
+        }
+        else
+        {
+          InputPort[Port].Timer = 0;
+        }
+      }
+      break;
+
+    case DCM_DISABLED:
+      // Do nothing
+      break;
+
+    default:
+      {
+        InputPort[Port].State = DCM_INIT;
+      }
+      break;
+
+    }
+#ifdef DEBUG
+    if (InputPort[Port].OldState != InputPort[Port].State)
+    {
+      InputPort[Port].OldState = InputPort[Port].State;
+
+      printk("i   %d %s\n",Port,DcmStateText[InputPort[Port].State]);
+    }
 #endif
 
+  }
+
+  //*****************************************************************************
+
+  for (Port = 0; Port < NO_OF_OUTPUT_PORTS; Port++)
+  { // look at one port at a time
+
+    switch (OutputPort[Port].State)
+    {
+    case DCM_INIT:
+      { // set output port inactive
+
+        OutputPortFloat(Port);
+        (*pAnalog).OutDcm[Port] = TYPE_NONE;
+        (*pAnalog).OutConn[Port] = CONN_NONE;
+        OutputPort[Port].Timer = 0;
+        OutputPort[Port].Event = 0;
+        OutputPort[Port].State = DCM_FLOATING_DELAY;
       }
+      break;
 
-      //*****************************************************************************
+    case DCM_FLOATING_DELAY:
+      { // wait for port pins to float
 
-      for (Port = 0; Port < NO_OF_OUTPUT_PORTS; Port++)
-      { // look at one port at a time
-
-        switch (OutputPort[Port].State)
+        if (++(OutputPort[Port].Timer)
+            >= (DCM_FLOAT_DELAY / DCM_TIMER_RESOLUTION))
         {
-        case DCM_INIT:
-          { // set output port inactive
+          OutputPort[Port].Timer = 0;
+          OutputPort[Port].State = DCM_FLOATING;
+        }
+      }
+      break;
 
-            OutputPortFloat(Port);
-            (*pAnalog).OutDcm[Port] = TYPE_NONE;
-            (*pAnalog).OutConn[Port] = CONN_NONE;
-            OutputPort[Port].Timer = 0;
-            OutputPort[Port].Event = 0;
-            OutputPort[Port].State = DCM_FLOATING_DELAY;
-          }
-          break;
+    case DCM_FLOATING:
+      { // pins floating - check and for connection event
 
-        case DCM_FLOATING_DELAY:
-          { // wait for port pins to float
-
-            if (++(OutputPort[Port].Timer)
-                >= (DCM_FLOAT_DELAY / DCM_TIMER_RESOLUTION))
-            {
-              OutputPort[Port].Timer = 0;
-              OutputPort[Port].State = DCM_FLOATING;
-            }
-          }
-          break;
-
-        case DCM_FLOATING:
-          { // pins floating - check and for connection event
-
-            Event = 0;
+        Event = 0;
 
 #ifdef FINALB
-            if ((POUTRead(Port, OUTPUT_PORT_PIN6)))
-            { // pin 6 low
+        if ((POUTRead(Port, OUTPUT_PORT_PIN6)))
+        { // pin 6 low
 
-              Event |= (0x01 << OUTPUT_PORT_PIN6);
-            }
+          Event |= (0x01 << OUTPUT_PORT_PIN6);
+        }
 #else
-            if (!(POUTRead(Port,OUTPUT_PORT_PIN6)))
-            { // pin 6 low
+        if (!(POUTRead(Port,OUTPUT_PORT_PIN6)))
+        { // pin 6 low
 
-              Event |= (0x01 << OUTPUT_PORT_PIN6);
-            }
+          Event |= (0x01 << OUTPUT_PORT_PIN6);
+        }
 #endif
-            if (((*pAnalog).OutPin5[Port] < VtoC(OUT5_BALANCE_LOW))
-                || ((*pAnalog).OutPin5[Port] > VtoC(OUT5_BALANCE_HIGH)))
-            { // pin 5 out of balance
+        if (((*pAnalog).OutPin5[Port] < VtoC(OUT5_BALANCE_LOW))
+            || ((*pAnalog).OutPin5[Port] > VtoC(OUT5_BALANCE_HIGH)))
+        { // pin 5 out of balance
 
-              Event |= (0x01 << OUTPUT_PORT_VALUE);
-            }
+          Event |= (0x01 << OUTPUT_PORT_VALUE);
+        }
 
-            if (OutputPort[Port].Event != Event)
-            { // pins has changed - reset timer
+        if (OutputPort[Port].Event != Event)
+        { // pins has changed - reset timer
 
-              OutputPort[Port].Event = Event;
-              OutputPort[Port].Timer = 0;
-            }
+          OutputPort[Port].Event = Event;
+          OutputPort[Port].Timer = 0;
+        }
 
-            if (OutputPort[Port].Event)
-            { // some event
+        if (OutputPort[Port].Event)
+        { // some event
 
-              if (++(OutputPort[Port].Timer)
-                  >= (DCM_CONNECT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
-              {
-                // some event is stable - store value on connection 5
-
-                OutputPort[Port].Value5Float = CtoV((*pAnalog).OutPin5[Port]);
-                OutputPort[Port].Timer = 0;
-                POUTLow(Port, OUTPUT_PORT_PIN6);
-                OutputPort[Port].State = DCM_WAITING_FOR_PIN6_LOW;
-              }
-            }
-          }
-          break;
-
-        case DCM_WAITING_FOR_PIN6_LOW:
+          if (++(OutputPort[Port].Timer)
+              >= (DCM_CONNECT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
           {
-            if (++(OutputPort[Port].Timer)
-                >= (DCM_LOW_DELAY / DCM_TIMER_RESOLUTION))
-            {
-              OutputPort[Port].Value5Low = CtoV((*pAnalog).OutPin5[Port]);
-              OutputPort[Port].State = DCM_CONNECTION;
-              POUTFloat(Port, OUTPUT_PORT_PIN6);
-            }
+            // some event is stable - store value on connection 5
+
+            OutputPort[Port].Value5Float = CtoV((*pAnalog).OutPin5[Port]);
+            OutputPort[Port].Timer = 0;
+            POUTLow(Port, OUTPUT_PORT_PIN6);
+            OutputPort[Port].State = DCM_WAITING_FOR_PIN6_LOW;
           }
-          break;
+        }
+      }
+      break;
 
-        case DCM_CONNECTION:
-          { // something is connected - try to evaluate
+    case DCM_WAITING_FOR_PIN6_LOW:
+      {
+        if (++(OutputPort[Port].Timer)
+            >= (DCM_LOW_DELAY / DCM_TIMER_RESOLUTION))
+        {
+          OutputPort[Port].Value5Low = CtoV((*pAnalog).OutPin5[Port]);
+          OutputPort[Port].State = DCM_CONNECTION;
+          POUTFloat(Port, OUTPUT_PORT_PIN6);
+        }
+      }
+      break;
 
-            OutputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PORT_OPEN;
-            Tmp = ADC_REF;
-            Tmp += OutputPort[Port].Value5Float;
-            Tmp -= OutputPort[Port].Value5Low;
+    case DCM_CONNECTION:
+      { // something is connected - try to evaluate
 
-            if ((Tmp > (ADC_REF - 50)) && (Tmp < (ADC_REF + 50)))
-            { // Value5Float is equal to Value5Low
+        OutputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PORT_OPEN;
+        Tmp = ADC_REF;
+        Tmp += OutputPort[Port].Value5Float;
+        Tmp -= OutputPort[Port].Value5Low;
 
-              if ((OutputPort[Port].Value5Float >= OUT5_BALANCE_LOW)
-                  && (OutputPort[Port].Value5Float <= OUT5_BALANCE_HIGH)
-                  && (OutputPort[Port].Event & (0x01 << OUTPUT_PORT_PIN6)))
-              { // NXT TOUCH SENSOR, NXT SOUND SENSOR or NEW UART SENSOR
+        if ((Tmp > (ADC_REF - 50)) && (Tmp < (ADC_REF + 50)))
+        { // Value5Float is equal to Value5Low
+
+          if ((OutputPort[Port].Value5Float >= OUT5_BALANCE_LOW)
+              && (OutputPort[Port].Value5Float <= OUT5_BALANCE_HIGH)
+              && (OutputPort[Port].Event & (0x01 << OUTPUT_PORT_PIN6)))
+          { // NXT TOUCH SENSOR, NXT SOUND SENSOR or NEW UART SENSOR
+
+            (*pAnalog).OutDcm[Port] = TYPE_ERROR;
+            (*pAnalog).OutConn[Port] = CONN_ERROR;
+          }
+          else
+          {
+            if (OutputPort[Port].Value5Float < OUT5_NEAR_GND)
+            { // NEW DUMB SENSOR
+
+              (*pAnalog).OutDcm[Port] = TYPE_ERROR;
+              (*pAnalog).OutConn[Port] = CONN_ERROR;
+            }
+            else
+            {
+              if ((OutputPort[Port].Value5Float >= OUT5_LIGHT_LOW)
+                  && (OutputPort[Port].Value5Float <= OUT5_LIGHT_HIGH))
+              { // NXT LIGHT SENSOR
 
                 (*pAnalog).OutDcm[Port] = TYPE_ERROR;
                 (*pAnalog).OutConn[Port] = CONN_ERROR;
-                OutputPort[Port].Connected = 1;
               }
               else
               {
-                if (OutputPort[Port].Value5Float < OUT5_NEAR_GND)
-                { // NEW DUMB SENSOR
+                if ((OutputPort[Port].Value5Float >= OUT5_IIC_LOW)
+                    && (OutputPort[Port].Value5Float <= OUT5_IIC_HIGH))
+                { // NXT IIC SENSOR
 
                   (*pAnalog).OutDcm[Port] = TYPE_ERROR;
                   (*pAnalog).OutConn[Port] = CONN_ERROR;
-                  OutputPort[Port].Connected = 1;
                 }
                 else
                 {
-                  if ((OutputPort[Port].Value5Float >= OUT5_LIGHT_LOW)
-                      && (OutputPort[Port].Value5Float <= OUT5_LIGHT_HIGH))
-                  { // NXT LIGHT SENSOR
-
-                    (*pAnalog).OutDcm[Port] = TYPE_ERROR;
-                    (*pAnalog).OutConn[Port] = CONN_ERROR;
-                    OutputPort[Port].Connected = 1;
-                  }
-                  else
+                  if (OutputPort[Port].Value5Float < OUT5_BALANCE_LOW)
                   {
-                    if ((OutputPort[Port].Value5Float >= OUT5_IIC_LOW)
-                        && (OutputPort[Port].Value5Float <= OUT5_IIC_HIGH))
-                    { // NXT IIC SENSOR
-
-                      (*pAnalog).OutDcm[Port] = TYPE_ERROR;
-                      (*pAnalog).OutConn[Port] = CONN_ERROR;
-                      OutputPort[Port].Connected = 1;
+                    if (OutputPort[Port].Value5Float > OUT5_MINITACHO_HIGH2)
+                    {
+                      (*pAnalog).OutDcm[Port] = TYPE_NEWTACHO;
                     }
                     else
                     {
-                      if (OutputPort[Port].Value5Float < OUT5_BALANCE_LOW)
+                      if (OutputPort[Port].Value5Float > OUT5_MINITACHO_LOW2)
                       {
-                        if (OutputPort[Port].Value5Float > OUT5_MINITACHO_HIGH2)
-                        {
-                          (*pAnalog).OutDcm[Port] = TYPE_NEWTACHO;
-                        }
-                        else
-                        {
-                          if (OutputPort[Port].Value5Float > OUT5_MINITACHO_LOW2)
-                          {
-                            (*pAnalog).OutDcm[Port] = TYPE_MINITACHO;
-                          }
-                          else
-                          {
-                            (*pAnalog).OutDcm[Port] = TYPE_TACHO;
-                          }
-                        }
-                        (*pAnalog).OutConn[Port] = CONN_OUTPUT_TACHO;
-                        OutputPort[Port].Connected = 1;
+                        (*pAnalog).OutDcm[Port] = TYPE_MINITACHO;
                       }
                       else
                       {
-                        POUTHigh(Port, OUTPUT_PORT_PIN5W);
-                        OutputPort[Port].State = DCM_WAITING_FOR_PIN5_LOW;
+                        (*pAnalog).OutDcm[Port] = TYPE_TACHO;
                       }
                     }
+                    (*pAnalog).OutConn[Port] = CONN_OUTPUT_TACHO;
+                  }
+                  else
+                  {
+                    POUTHigh(Port, OUTPUT_PORT_PIN5W);
+                    OutputPort[Port].State = DCM_WAITING_FOR_PIN5_LOW;
                   }
                 }
               }
+            }
+          }
 
+        }
+        else
+        { // Value5Float is NOT equal to Value5Low
+
+          if ((OutputPort[Port].Value5Low > OUT5_NEAR_GND)
+              && (OutputPort[Port].Value5Low < OUT5_BALANCE_LOW))
+          { // NEW ACTUATOR
+
+            (*pAnalog).OutPin5Low[Port] = OutputPort[Port].Value5Low;
+            (*pAnalog).OutDcm[Port] = TYPE_UNKNOWN;
+            (*pAnalog).OutConn[Port] = CONN_OUTPUT_DUMB;
+          }
+          else
+          {
+            (*pAnalog).OutDcm[Port] = TYPE_ERROR;
+            (*pAnalog).OutConn[Port] = CONN_ERROR;
+          }
+
+        }
+        OutputPort[Port].Timer = 0;
+      }
+      break;
+
+    case DCM_WAITING_FOR_PIN5_LOW:
+      {
+        if (++(OutputPort[Port].Timer)
+            >= (DCM_LOW_DELAY / DCM_TIMER_RESOLUTION))
+        {
+          OutputPort[Port].Value5Low = CtoV((*pAnalog).OutPin5[Port]);
+          OutputPort[Port].State = DCM_CONNECTION;
+          POUTLow(Port, OUTPUT_PORT_PIN5W);
+          (*pAnalog).OutConn[Port] = CONN_OUTPUT_TACHO;
+          if (OutputPort[Port].Value5Low < OUT5_MINITACHO_LOW1)
+          {
+            (*pAnalog).OutDcm[Port] = TYPE_ERROR;
+            (*pAnalog).OutConn[Port] = CONN_ERROR;
+          }
+          else
+          {
+            if (OutputPort[Port].Value5Low < OUT5_MINITACHO_HIGH1)
+            {
+              (*pAnalog).OutDcm[Port] = TYPE_MINITACHO;
             }
             else
-            { // Value5Float is NOT equal to Value5Low
-
-              if ((OutputPort[Port].Value5Low > OUT5_NEAR_GND)
-                  && (OutputPort[Port].Value5Low < OUT5_BALANCE_LOW))
-              { // NEW ACTUATOR
-
-                (*pAnalog).OutPin5Low[Port] = OutputPort[Port].Value5Low;
-                (*pAnalog).OutDcm[Port] = TYPE_UNKNOWN;
-                (*pAnalog).OutConn[Port] = CONN_OUTPUT_DUMB;
-                OutputPort[Port].Connected = 1;
-              }
-              else
-              {
-                (*pAnalog).OutDcm[Port] = TYPE_ERROR;
-                (*pAnalog).OutConn[Port] = CONN_ERROR;
-                OutputPort[Port].Connected = 1;
-              }
-
+            {
+              (*pAnalog).OutDcm[Port] = TYPE_TACHO;
             }
-            OutputPort[Port].Timer = 0;
+          }
 #ifdef DEBUG
-            if (OutputPort[Port].Connected)
-            {
-              printk("\r\no    %d Type = %c, Float = %u, Low = %u\r\n",Port,(char)(*pAnalog).OutDcm[Port],(unsigned int)OutputPort[Port].Value5Float,(unsigned int)OutputPort[Port].Value5Low);
-            }
+          printk("\r\no   %d Type = %03u, Float = %u, Low = %u\r\n",Port,(char)(*pAnalog).OutDcm[Port],(unsigned int)OutputPort[Port].Value5Float,(unsigned int)OutputPort[Port].Value5Low);
 #endif
-          }
-          break;
-
-        case DCM_WAITING_FOR_PIN5_LOW:
-          {
-            if (++(OutputPort[Port].Timer)
-                >= (DCM_LOW_DELAY / DCM_TIMER_RESOLUTION))
-            {
-              OutputPort[Port].Value5Low = CtoV((*pAnalog).OutPin5[Port]);
-              OutputPort[Port].State = DCM_CONNECTION;
-              POUTLow(Port, OUTPUT_PORT_PIN5W);
-              (*pAnalog).OutConn[Port] = CONN_OUTPUT_TACHO;
-              if (OutputPort[Port].Value5Low < OUT5_MINITACHO_LOW1)
-              {
-                (*pAnalog).OutDcm[Port] = TYPE_ERROR;
-                (*pAnalog).OutConn[Port] = CONN_ERROR;
-              }
-              else
-              {
-                if (OutputPort[Port].Value5Low < OUT5_MINITACHO_HIGH1)
-                {
-                  (*pAnalog).OutDcm[Port] = TYPE_MINITACHO;
-                }
-                else
-                {
-                  (*pAnalog).OutDcm[Port] = TYPE_TACHO;
-                }
-              }
-              OutputPort[Port].Connected = 1;
-#ifdef DEBUG
-              printk("\r\no   %d Type = %03u, Float = %u, Low = %u\r\n",Port,(char)(*pAnalog).OutDcm[Port],(unsigned int)OutputPort[Port].Value5Float,(unsigned int)OutputPort[Port].Value5Low);
-#endif
-              OutputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PORT_OPEN;
-            }
-          }
-          break;
-
-        case DCM_CONNECTED_WAITING_FOR_PORT_OPEN:
-          {
-            if (((*pAnalog).OutPin5[Port] < VtoC(OUT5_BALANCE_LOW))
-                || ((*pAnalog).OutPin5[Port] > VtoC(OUT5_BALANCE_HIGH)))
-            { // connection 5 out of balance
-
-              OutputPort[Port].Timer = 0;
-            }
-#ifdef FINALB
-            if ((POUTRead(Port, OUTPUT_PORT_PIN6)))
-            { // pin 6 low
-
-              OutputPort[Port].Timer = 0;
-            }
-#else
-            if (!(POUTRead(Port,OUTPUT_PORT_PIN6)))
-            { // pin 6 low
-
-              OutputPort[Port].Timer = 0;
-            }
-#endif
-            if (++(OutputPort[Port].Timer)
-                >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
-            {
-              OutputPort[Port].Connected = 0;
-              OutputPort[Port].State = DCM_INIT;
-            }
-          }
-          break;
-
-        case DCM_DISABLED:
-          // Do nothing
-          break;
-
-        default:
-          {
-            OutputPort[Port].State = DCM_INIT;
-          }
-          break;
-
+          OutputPort[Port].State = DCM_CONNECTED_WAITING_FOR_PORT_OPEN;
         }
-#ifdef DEBUG
-        if (OutputPort[Port].OldState != OutputPort[Port].State)
-        {
-          OutputPort[Port].OldState = OutputPort[Port].State;
-
-          printk("o   %d %s\n",Port,DcmStateText[OutputPort[Port].State]);
-        }
-#endif
-
       }
+      break;
+
+    case DCM_CONNECTED_WAITING_FOR_PORT_OPEN:
+      {
+        if (((*pAnalog).OutPin5[Port] < VtoC(OUT5_BALANCE_LOW))
+            || ((*pAnalog).OutPin5[Port] > VtoC(OUT5_BALANCE_HIGH)))
+        { // connection 5 out of balance
+
+          OutputPort[Port].Timer = 0;
+        }
+#ifdef FINALB
+        if ((POUTRead(Port, OUTPUT_PORT_PIN6)))
+        { // pin 6 low
+
+          OutputPort[Port].Timer = 0;
+        }
+#else
+        if (!(POUTRead(Port,OUTPUT_PORT_PIN6)))
+        { // pin 6 low
+
+          OutputPort[Port].Timer = 0;
+        }
+#endif
+        if (++(OutputPort[Port].Timer)
+            >= (DCM_EVENT_STABLE_DELAY / DCM_TIMER_RESOLUTION))
+        {
+          OutputPort[Port].State = DCM_INIT;
+        }
+      }
+      break;
+
+    case DCM_DISABLED:
+      // Do nothing
+      break;
+
+    default:
+      {
+        OutputPort[Port].State = DCM_INIT;
+      }
+      break;
+
     }
-    break;
+#ifdef DEBUG
+    if (OutputPort[Port].OldState != OutputPort[Port].State)
+    {
+      OutputPort[Port].OldState = OutputPort[Port].State;
+
+      printk("o   %d %s\n",Port,DcmStateText[OutputPort[Port].State]);
+    }
+#endif
 
   }
+
 
   return (HRTIMER_RESTART);
 }
@@ -3203,19 +2866,23 @@ static enum hrtimer_restart Device3TimerInterrupt1(struct hrtimer *pTimer)
 static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
     loff_t *Data)
 {
-  char Buf[INPUTS + OUTPUTS + 1];
+  char Buf[2];
   UBYTE Port;
   UBYTE Char;
   int Lng = 0;
 
-  if (Count >= INPUTS + OUTPUTS)
+  if (Count >= 2)
   {
     Lng = Count;
-    copy_from_user(Buf, Buffer, INPUTS + OUTPUTS);
-
-    for (Port = 0; Port < NO_OF_INPUT_PORTS; Port++)
+    copy_from_user(Buf, Buffer, sizeof(Buf));
+    Port = Buf[0];
+    Char = Buf[1];
+    if (Port < INPUTS)
     {
-      Char = Buf[Port];
+      printk("Port %d cmd %x opne by %x\n", Port, Char, InputPort[Port].OpenedBy);
+      // check it is open
+      if ((Char != 'c') && (InputPort[Port].OpenedBy == NULL))
+        return -1;
       switch (Char)
       {
       case '-':
@@ -3225,22 +2892,24 @@ static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
 
       case 'a':
         { // automatic mode, start detection
-          InputPort[Port].Connected = 0;
           InputPort[Port].State = DCM_INIT;
         }
         break;
 
       case 'c':
-        { // Force connection
+        { // Open the port
+          if (InputPort[Port].OpenedBy != NULL)
+            return -1;
+          printk("Port %d opened by %x\n", Port, File);
+          InputPort[Port].OpenedBy = File;
           InputPort[Port].State = DCM_DISABLED;
-          InputPort[Port].Connected = 1;
         }
         break;
 
       case 'd':
-        { // disconnect
+        { // disconnect/close
           InputPort[Port].State = DCM_DISABLED;
-          InputPort[Port].Connected = 0;
+          InputPort[Port].OpenedBy = NULL;
         }
         // no break - fall through
       case 'f':
@@ -3251,7 +2920,6 @@ static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
             NxtColorCommStop(Port);
           }
 #endif
-          printk("float\n");
           /*
            for (Pin = 0;Pin < INPUT_PORT_PINS;Pin++)
            {
@@ -3267,58 +2935,57 @@ static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
 
       default:
         {
-          if (InputPort[Port].Connected)
-          {
-            if ((Char & 0xF8) == '0')
-            { // 0,1,2,3,4,5,6,7
+          if ((Char & 0xF8) == '0')
+          { // 0,1,2,3,4,5,6,7
 
-              if (Char & 0x01)
-              { // pin 1
+            if (Char & 0x01)
+            { // pin 1
 
-                PINHigh(Port, INPUT_PORT_PIN1)
-              }
-              else
-              {
-                PINLow(Port, INPUT_PORT_PIN1)
-              }
-              if (Char & 0x02)
-              { // pin 5
-
-                PINHigh(Port, INPUT_PORT_PIN5)
-              }
-              else
-              {
-                PINLow(Port, INPUT_PORT_PIN5)
-              }
+              PINHigh(Port, INPUT_PORT_PIN1)
             }
-#ifndef DISABLE_OLD_COLOR
             else
             {
-              if ((Char >= 0x0D) && (Char <= 0x11))
-              { // NXT color sensor setup
-                printk("set color\n");
-                if (NxtColorActive[Port])
-                {
-                  NxtColorCommStop(Port);
-                }
-                if (initSensor(Port, Char))
-                {
-                  NxtColorCommStart(Port, Char);
-                }
-                else
-                  Lng = -1;
-              }
+              PINLow(Port, INPUT_PORT_PIN1)
             }
-#endif
+            if (Char & 0x02)
+            { // pin 5
+
+              PINHigh(Port, INPUT_PORT_PIN5)
+            }
+            else
+            {
+              PINLow(Port, INPUT_PORT_PIN5)
+            }
           }
+#ifndef DISABLE_OLD_COLOR
+          else
+          {
+            if ((Char >= 0x0D) && (Char <= 0x11))
+            { // NXT color sensor setup
+              printk("set color\n");
+              if (NxtColorActive[Port])
+              {
+                NxtColorCommStop(Port);
+              }
+              if (initSensor(Port, Char))
+              {
+                NxtColorCommStart(Port, Char);
+              }
+              else
+                Lng = -1;
+            }
+          }
+#endif
         }
         break;
-
       }
     }
-    for (Port = 0; Port < NO_OF_OUTPUT_PORTS; Port++)
+    else if (Port < INPUTS+OUTPUTS)
     {
-      Char = Buf[INPUTS + Port];
+      Port -= INPUTS;
+      // check it is open
+      if ((Char != 'c') && (OutputPort[Port].OpenedBy == NULL))
+        return -1;
       switch (Char)
       {
       case '-':
@@ -3328,22 +2995,24 @@ static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
 
       case 'a':
         { // automatic mode, start detection
-          OutputPort[Port].Connected = 0;
           OutputPort[Port].State = DCM_INIT;
         }
         break;
 
       case 'c':
         { // Force connection
+          if (OutputPort[Port].OpenedBy != NULL)
+            return -1;
+          OutputPort[Port].OpenedBy = File;
           OutputPort[Port].State = DCM_DISABLED;
-          OutputPort[Port].Connected = 1;
         }
         break;
 
       case 'd':
         { // disconnect
           OutputPort[Port].State = DCM_DISABLED;
-          OutputPort[Port].Connected = 1;
+          OutputPort[Port].OpenedBy = NULL;
+          OutputPortFloat(Port);
         }
         break;
 
@@ -3388,11 +3057,37 @@ static ssize_t Device3Read(struct file *File, char *Buffer, size_t Count,
   return (Lng);
 }
 
+static ssize_t Device3Release(struct inode *Inode, struct file *File)
+{
+  // release any open devices
+  int Port;
+  printk("Release %x\n", File);
+  for(Port = 0; Port < INPUTS; Port++)
+    if (InputPort[Port].OpenedBy == File)
+    {
+      InputPortFloat(Port);
+      InputPort[Port].State = DCM_DISABLED;
+      InputPort[Port].OpenedBy = NULL;
+      printk("Release input port %d\n", Port);
+    }
+  for(Port = 0; Port < INPUTS; Port++)
+    if (OutputPort[Port].OpenedBy == File)
+    {
+      OutputPortFloat(Port);
+      OutputPort[Port].State = DCM_DISABLED;
+      OutputPort[Port].OpenedBy = NULL;
+      printk("Release Output port %d\n", Port);
+    }
+  return 0;
+}
+
+
 static const struct file_operations Device3Entries =
 {
     .owner = THIS_MODULE,
     .read = Device3Read,
-    .write = Device3Write
+    .write = Device3Write,
+    .release = Device3Release
 };
 
 static struct miscdevice Device3 =
@@ -3422,9 +3117,6 @@ static int Device3Init(void)
     {
       OutputPort[Tmp] = OutputPortDefault;
     }
-
-    Device3State = 0;
-    TestMode = 0;
 
     Device3Time = ktime_set(0, DCM_TIMER_RESOLUTION * 1000000);
     hrtimer_init(&Device3Timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
@@ -3457,9 +3149,9 @@ static void Device3Exit(void)
 
 // MODULE *********************************************************************
 
-#ifndef PCASM
+
 module_param (HwId, charp, 0);
-#endif
+
 
 static int ModuleInit(void)
 {
@@ -3493,7 +3185,6 @@ static int ModuleInit(void)
       ;
 
       Device1Init();
-      Device2Init();
       Device3Init();
 
     }
@@ -3515,7 +3206,6 @@ static void ModuleExit(void)
   POUTHigh(2, OUTPUT_PORT_PIN5W);
 
   Device3Exit();
-  Device2Exit();
   Device1Exit();
 
   iounmap(GpioBase);

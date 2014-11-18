@@ -76,14 +76,8 @@
 							<tool id="cdt.managedbuild.tool.gnu.archiver.base.1009109222" name="GCC Archiver" superClass="cdt.managedbuild.tool.gnu.archiver.base"/>
 							<tool id="cdt.managedbuild.tool.gnu.cpp.compiler.base.1048688032" name="GCC C++ Compiler" superClass="cdt.managedbuild.tool.gnu.cpp.compiler.base"/>
 							<tool id="cdt.managedbuild.tool.gnu.c.compiler.base.2018073018" name="GCC C Compiler" superClass="cdt.managedbuild.tool.gnu.c.compiler.base">
-								<option id="gnu.c.compiler.option.include.paths.601491144" name="Include paths (-I)" superClass="gnu.c.compiler.option.include.paths" valueType="includePath">
-									<listOptionValue builtIn="false" value="&quot;${KERNEL}&quot;"/>
-									<listOptionValue builtIn="false" value="&quot;${workspace_loc:/lms2012/source}&quot;"/>
-									<listOptionValue builtIn="false" value="/home/tcp/am1808/DaVinci-PSP-SDK-03.20.00.13/src/kernel/linux-03.20.00.13/arch/arm/mach-davinci/include"/>
-								</option>
-								<option id="gnu.c.compiler.option.preprocessor.def.symbols.130642338" name="Defined symbols (-D)" superClass="gnu.c.compiler.option.preprocessor.def.symbols" valueType="definedSymbols">
-									<listOptionValue builtIn="false" value="PCASM=1"/>
-								</option>
+								<option id="gnu.c.compiler.option.include.paths.601491144" name="Include paths (-I)" superClass="gnu.c.compiler.option.include.paths"/>
+								<option id="gnu.c.compiler.option.preprocessor.def.symbols.130642338" name="Defined symbols (-D)" superClass="gnu.c.compiler.option.preprocessor.def.symbols"/>
 								<inputType id="cdt.managedbuild.tool.gnu.c.compiler.input.1438080343" superClass="cdt.managedbuild.tool.gnu.c.compiler.input"/>
 							</tool>
 							<tool id="cdt.managedbuild.tool.gnu.c.linker.base.64390358" name="GCC C Linker" superClass="cdt.managedbuild.tool.gnu.c.linker.base">

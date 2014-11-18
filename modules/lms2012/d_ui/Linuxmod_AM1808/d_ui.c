@@ -30,9 +30,9 @@
  */
 
 
-#ifndef PCASM
+
 #include  <asm/types.h>
-#endif
+
 
 #define   HW_ID_SUPPORT
 
@@ -51,7 +51,7 @@ static    void ModuleExit(void);
 
 #include  <linux/sched.h>
 
-#ifndef   PCASM
+
 #include  <linux/mm.h>
 #include  <linux/hrtimer.h>
 
@@ -74,9 +74,7 @@ MODULE_SUPPORTED_DEVICE(DEVICE1_NAME);
 module_init(ModuleInit);
 module_exit(ModuleExit);
 
-#else
-// Keep Eclipse happy
-#endif
+
 
 #ifdef    DEBUG_D_UI
 #define   DEBUG
@@ -595,9 +593,9 @@ static void Device1Exit(void)
 
 // MODULE *********************************************************************
 
-#ifndef PCASM
+
 module_param (HwId, charp, 0);
-#endif
+
 
 static int ModuleInit(void)
 {

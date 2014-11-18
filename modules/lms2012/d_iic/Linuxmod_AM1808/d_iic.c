@@ -55,9 +55,9 @@
 
 
 
-#ifndef PCASM
+
 #include  <asm/types.h>
-#endif
+
 
 #define   HW_ID_SUPPORT
 
@@ -93,7 +93,7 @@ static    void ModuleExit(void);
 #include  <linux/sched.h>
 
 
-#ifndef   PCASM
+
 #include  <linux/circ_buf.h>
 #include  <linux/hrtimer.h>
 
@@ -119,9 +119,6 @@ MODULE_SUPPORTED_DEVICE(DEVICE1_NAME);
 module_init(ModuleInit);
 module_exit(ModuleExit);
 
-#else
-// Keep Eclipse happy
-#endif
 
 
 #define   NO_OF_IIC_PORTS             INPUTS
@@ -323,19 +320,19 @@ void InitGpio(void)
   REGLock;
 }
 
-UBYTE IicConfigured[INPUTS];
-
 // FIQ Interface **************************************************************
 
-#ifndef   PCASM
+
 #include  <linux/circ_buf.h>
 #include  <linux/delay.h>
-#endif
+
 
 extern struct IIC_control_t IicCtrl;
 extern void iic_fiq_start_transfer(unsigned int port, unsigned int time);
 extern void fiq_acquire(void);
 extern void fiq_release(void);
+
+static struct file *OpenedBy[INPUTS];
 
 static void IicPortDisable(UBYTE Port)
 {
@@ -418,43 +415,34 @@ static RESULT IicPortReceive(UBYTE Port, UBYTE *Buffer, UWORD InLength)
 static int Device1Ioctl(struct inode *pNode, struct file *File,
     unsigned int Request, unsigned long Pointer)
 {
-  DEVCON *pDevCon;
+  DEVCTL *DevCtl;
   DATA8 *cmd;
   DATA8 Port = 0;
   RESULT res;
 
+  DevCtl = (DEVCTL *)Pointer;
+  Port = DevCtl->Port;
+  if (Port < 0 || Port >= INPUTS || (OpenedBy[Port] == NULL && Request != IIC_CONNECT))
+    return -1;
   switch (Request)
   {
-
-  case IIC_SET_CONN:
+  case IIC_CONNECT:
     {
-      pDevCon = (DEVCON*) Pointer;
-
-      for (Port = 0; Port < INPUTS; Port++)
-      {
-        if ((*pDevCon).Connection[Port] == CONN_NXT_IIC)
-        {
-          //printk("SetConn mode %d\n", (*pDevCon).Mode[Port]);
-          if (IicConfigured[Port] == 0)
-          {
-            IicConfigured[Port] = 1;
-            IicPortEnable(Port);
-          }
-        }
-        else
-        {
-          if (IicConfigured[Port])
-          {
-            IicPortDisable(Port);
-            IicConfigured[Port] = 0;
-          }
-        }
-      }
-
+      if (OpenedBy[Port] != NULL)
+        return -1;
+      OpenedBy[Port] = File;
+      IicPortEnable(Port);
     }
     break;
 
-  case IIC_SETUP:
+  case IIC_DISCONNECT:
+    {
+      IicPortDisable(Port);
+      OpenedBy[Port] = NULL;
+    }
+    break;
+
+  case IIC_IO:
     {
       cmd = (DATA8 *) Pointer;
       IicPortSend(cmd[0], cmd[1], cmd + 4, (int) cmd[3] + 1, (int) cmd[2]);
@@ -485,12 +473,29 @@ static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
   return (Lng);
 }
 
+static ssize_t Device1Release(struct inode *Inode, struct file *File)
+{
+  // release any open devices
+  int Port;
+  printk("IIC Release %x\n", File);
+  for(Port = 0; Port < INPUTS; Port++)
+    if (OpenedBy[Port] == File)
+    {
+      IicPortDisable(Port);
+      OpenedBy[Port] = NULL;
+      printk("Close iic port %d\n", Port);
+    }
+  return 0;
+}
+
+
 static const struct file_operations Device1Entries =
 {
     .owner = THIS_MODULE,
     .read = Device1Read,
     .write = Device1Write,
     .ioctl = Device1Ioctl,
+    .release = Device1Release
 };
 
 static struct miscdevice Device1 =
@@ -516,7 +521,6 @@ static int Device1Init(void)
 
     for (Port = 0; Port < INPUTS; Port++)
     {
-      IicConfigured[Port] = 0;
       IicCtrl.data_package[Port].transfer_state = TRANSFER_IDLE;
       if (Port == DEBUG_UART)
       {
@@ -530,7 +534,9 @@ static int Device1Init(void)
     printk("  %s device register succes\n",DEVICE1_NAME);
 #endif
   }
-
+  printk("IIC_IO %x\n", IIC_IO);
+  printk("IIC_CONNECT %x\n", IIC_CONNECT);
+  printk("IIC_DISCONNECT %x\n", IIC_DISCONNECT);
   return (Result);
 }
 
@@ -546,9 +552,9 @@ static void Device1Exit(void)
 
 // MODULE *********************************************************************
 
-#ifndef PCASM
+
 module_param (HwId, charp, 0);
-#endif
+
 
 static int ModuleInit(void)
 {

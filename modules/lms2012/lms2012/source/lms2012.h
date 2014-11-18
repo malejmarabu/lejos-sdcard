@@ -1063,6 +1063,16 @@ typedef   struct
 }
 DEVCON;
 
+// leJOS commands
+typedef   struct
+{
+  DATA8     Port;
+  DATA8     Cmd;
+  DATA8     Arg;
+}
+DEVCTL;
+
+
 
 typedef   struct
 {
@@ -1087,6 +1097,11 @@ UARTCONFIG;
 #define   UART_SET_CONFIG      _IOWR('u',4,UARTCONFIG)
 #define   UART_RAW_READ        _IOWR('u',5,void *)
 #define   UART_RAW_WRITE       _IOWR('u',6,void *)
+#define   UART_CONNECT         _IOWR('u',7,DEVCTL)
+#define   UART_DISCONNECT      _IOWR('u',8,DEVCTL)
+#define   UART_SETMODE         _IOWR('u',9,DEVCTL)
+
+
 #define   UART_MODE_RAW        ((DATA8) -1)
 
 
@@ -1179,6 +1194,9 @@ IICSTR;
 #define   IIC_READ_TYPE_INFO      _IOWR('i',3,IICCTL)
 #define   IIC_SETUP               _IOWR('i',5,IICDAT)
 #define   IIC_SET                 _IOWR('i',6,IICSTR)
+#define   IIC_CONNECT             _IOWR('i',7,DEVCTL)
+#define   IIC_DISCONNECT          _IOWR('i',8,DEVCTL)
+#define   IIC_IO                  _IOWR('i',9,DEVCTL)
 
 
 

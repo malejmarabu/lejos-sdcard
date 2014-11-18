@@ -483,9 +483,9 @@
 #define   GET_INFO_COMMAND(B)           (B)                             // Get INFO command
 
 
-#ifndef PCASM
+
 #include  <asm/types.h>
-#endif
+
 
 #define   HW_ID_SUPPORT
 
@@ -527,7 +527,7 @@ static    void ModuleExit(void);
 
 #include  <linux/sched.h>
 
-#ifndef   PCASM
+
 #include  <linux/mm.h>
 #include  <linux/hrtimer.h>
 #include  <linux/interrupt.h>
@@ -563,9 +563,7 @@ MODULE_SUPPORTED_DEVICE(DEVICE1_NAME);
 module_init(ModuleInit);
 module_exit(ModuleExit);
 
-#else
-// Keep Eclipse happy
-#endif
+
 
 
 int       Hw = 0;
@@ -754,15 +752,6 @@ INPIN     FINAL_InputUartPin[][INPUT_UART_PINS] =
 };
 
 
-INPIN     FINAL_TestPin[TEST_PINS] =
-{
-#ifdef ENABLE_TEST_ON_PORT4
-  { GP1_15 , NULL, 0 }  // PORT 4 PIN 6
-#else
-  { GP2_7  , NULL, 0 }  // TP4
-#endif
-};
-
 
 /*  \endverbatim
  *  \n
@@ -776,13 +765,6 @@ INPIN     *pInputUartPin[] =
   [EP2]       =   (INPIN*)&EP2_InputUartPin[0],      //  EP2     platform
 };
 
-
-INPIN     *pTestPin[] =
-{
-  [FINAL]     =   FINAL_TestPin,       //  FINAL   platform
-  [FINALB]    =   FINALB_TestPin,      //  FINALB  platform
-  [EP2]       =   EP2_TestPin,         //  EP2     platform
-};
 
 
 //*****************************************************************************
@@ -869,28 +851,6 @@ void InitGpio(void)
 
         SetGpio(InputUartPin[Port][Pin].Pin);
       }
-    }
-  }
-
-#ifdef DEBUG
-  printk("  Test\n");
-#endif
-  memcpy(TestPin, pTestPin[Hw], sizeof(EP2_TestPin));
-  if (memcmp((const void*) TestPin, (const void*) pTestPin[Hw],
-      sizeof(EP2_TestPin)) != 0)
-  {
-    printk("%s TestPin tabel broken!\n", MODULE_NAME);
-  }
-
-  for (Pin = 0; Pin < TEST_PINS; Pin++)
-  {
-    if (TestPin[Pin].Pin >= 0)
-    {
-      TestPin[Pin].pGpio = (struct gpio_controller *__iomem)(GpioBase
-          + ((TestPin[Pin].Pin >> 5) * 0x28) + 0x10);
-      TestPin[Pin].Mask = (1 << (TestPin[Pin].Pin & 0x1F));
-
-      SetGpio(TestPin[Pin].Pin);
     }
   }
 
@@ -1941,7 +1901,7 @@ typedef struct
 
 UARTPORT UartPortDefault =
 {
-INFODATA_INIT,            // InfoData
+    INFODATA_INIT,            // InfoData
     (ULONG) LOWEST_BITRATE,    // BitRate
     (ULONG) LOWEST_BITRATE,    // BitRateMax
     0,                        // Timer
@@ -1983,16 +1943,14 @@ DATA8 Changed[INPUTS][MAX_DEVICE_MODES];
 
 #define   UART_ALLOWABLE_DATA_ERRORS    6
 
-UBYTE UartConfigured[INPUTS];
 UARTPORT UartPort[INPUTS];
+struct file *OpenedBy[INPUTS];
 
 static UART UartDefault;
 static UART *pUart = &UartDefault;
 
 static struct hrtimer Device1Timer;
 static ktime_t Device1Time;
-
-static UBYTE TestMode = 0;
 
 static void UartPortDisable(UBYTE Port)
 {
@@ -2277,7 +2235,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
   for (Port = 0; Port < NO_OF_INPUT_PORTS; Port++)
   { // look at one port at a time
 
-    if ((UartPort[Port].State > UART_ENABLE) && (!TestMode))
+    if ((UartPort[Port].State > UART_ENABLE))
     { // If port active
 
       if (++UartPort[Port].BreakTimer
@@ -2323,8 +2281,6 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
       ShowTimer[Port]++;
 #endif
 
-      if (!TestMode)
-      {
         switch (UartPort[Port].State)
         { // Main state machine
 
@@ -3628,67 +3584,6 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
         }
 
       }
-      else
-      {
-        switch (UartPort[Port].State)
-        { // Test state machine
-
-        case UART_IDLE:
-          { // Port inactive
-
-          }
-          break;
-
-        case UART_INIT:
-          { // Initialise port hardware
-
-            UartPortDisable(Port);
-            PUARTFloat(Port, INPUT_UART_PIN5);
-            PUARTFloat(Port, INPUT_UART_PIN6);
-            UartPort[Port].State = UART_ENABLE;
-          }
-          break;
-
-        case UART_ENABLE:
-          { // Initialise port variables
-
-            UartPortEnable(Port);
-            UartPortSetup(Port, UartPort[Port].BitRate);
-            (*pUart).Status[Port] = 0;
-            UartPortFlush(Port);
-            UartPort[Port].InPointer = 0;
-            UartPort[Port].State = UART_MESSAGE_START;
-          }
-          break;
-
-        case UART_MESSAGE_START:
-          {
-            if (UartPort[Port].OutPointer < UartPort[Port].OutLength)
-            {
-              if (UartPortSend(Port,
-                  UartPort[Port].OutBuffer[UartPort[Port].OutPointer]))
-              {
-                UartPort[Port].OutPointer++;
-              }
-            }
-            if (UartPortReceive(Port, &Byte))
-            {
-#ifdef HIGHDEBUG
-              snprintf(UartBuffer,UARTBUFFERSIZE,"[0x%02X]\r\n",Byte);
-              UartWrite(UartBuffer);
-#endif
-              if (UartPort[Port].InPointer < UART_BUFFER_SIZE)
-              {
-                UartPort[Port].InBuffer[UartPort[Port].InPointer] = Byte;
-                UartPort[Port].InPointer++;
-              }
-            }
-          }
-          break;
-
-        }
-
-      }
 
 #ifdef HIGHDEBUG
       if (UartPort[Port].OldState != UartPort[Port].State)
@@ -3706,7 +3601,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
       }
 #endif
     }
-  }
+
 
   return (HRTIMER_RESTART);
 }
@@ -3715,61 +3610,67 @@ static int Device1Ioctl(struct inode *pNode, struct file *File,
     unsigned int Request, unsigned long Pointer)
 {
   int Result = 0;
+  DEVCTL *pDevCtl;
   UARTCTL *pUartCtl;
-  DEVCON DevCon;
   DATA8 Port = 0;
   DATA8 Mode;
 
   switch (Request)
   {
-
-  case UART_SET_CONN:
+  case UART_CONNECT:
     {
+      pDevCtl = (DEVCTL *)Pointer;
+      Port = pDevCtl->Port;
+      printk("try connect %d\n", Port);
+      if (Port < 0 || Port >= INPUTS || OpenedBy[Port] != NULL)
+        return -1;
+      OpenedBy[Port] = File;
+      printk("Uart connect %d\n", Port);
+    }
+    break;
 
-      copy_from_user((void*) &DevCon, (void*) Pointer, sizeof(DEVCON));
+  case UART_DISCONNECT:
+    {
+      pDevCtl = (DEVCTL *)Pointer;
+      Port = pDevCtl->Port;
+      if (Port < 0 || Port > INPUTS || OpenedBy[Port] == NULL)
+        return -1;
+      (*pUart).Status[Port] &= ~UART_DATA_READY;
+      UartPort[Port].State = UART_EXIT;
+      OpenedBy[Port] = NULL;
+      printk("Uart disconnect %d\n", Port);
+    }
+    break;
 
-      for (Port = 0; Port < INPUTS; Port++)
+  case UART_SETMODE:
+    {
+      pDevCtl = (DEVCTL *)Pointer;
+      Port = pDevCtl->Port;
+      Mode = pDevCtl->Arg;
+      if (OpenedBy[Port] == NULL)
+        return -1;
+      if (UartPort[Port].Initialised)
       {
-        if (DevCon.Connection[Port] == CONN_INPUT_UART)
+        if (UartPort[Port].Mode != Mode)
         {
-          if (UartConfigured[Port] == 0)
-          {
-            UartConfigured[Port] = 1;
-            if (DevCon.Mode[Port] == UART_MODE_RAW)
-              UartPort[Port].State = UART_INIT_RAW;
-            else
-              UartPort[Port].State = UART_INIT;
-          }
-          else
-          {
-            if (UartPort[Port].Initialised)
-            {
-              if (UartPort[Port].Mode != DevCon.Mode[Port])
-              {
 #ifdef DEBUG_TRACE_MODE_CHANGE
-                snprintf(UartBuffer,UARTBUFFERSIZE,"d_uart %d   Device1Ioctl: Changing to    %c\r\n",Port,DevCon.Mode[Port] + '0');
-                UartWrite(UartBuffer);
+          snprintf(UartBuffer,UARTBUFFERSIZE,"d_uart %d   Device1Ioctl: Changing to    %c\r\n",Port,DevCon.Mode[Port] + '0');
+          UartWrite(UartBuffer);
 #endif
-                UartPort[Port].Mode = DevCon.Mode[Port];
-                UartPort[Port].ChangeMode = 1;
-                (*pUart).Status[Port] &= ~UART_DATA_READY;
-                if (DevCon.Mode[Port] == UART_MODE_RAW)
-                  UartPort[Port].State = UART_INIT_RAW;
-              }
-            }
-          }
-        }
-        else
-        {
+          UartPort[Port].Mode = Mode;
+          UartPort[Port].ChangeMode = 1;
           (*pUart).Status[Port] &= ~UART_DATA_READY;
-          if (UartConfigured[Port])
-          {
-            UartConfigured[Port] = 0;
-            UartPort[Port].State = UART_EXIT;
-          }
+          if (Mode == UART_MODE_RAW)
+            UartPort[Port].State = UART_INIT_RAW;
         }
       }
-
+      else
+      {
+        if (Mode == UART_MODE_RAW)
+          UartPort[Port].State = UART_INIT_RAW;
+        else
+          UartPort[Port].State = UART_INIT;
+      }
     }
     break;
 
@@ -3990,6 +3891,23 @@ static int Device1Mmap(struct file *filp, struct vm_area_struct *vma)
   return (ret);
 }
 
+static ssize_t Device1Release(struct inode *Inode, struct file *File)
+{
+  // release any open devices
+  int Port;
+  printk("UART Release %x\n", File);
+  for(Port = 0; Port < INPUTS; Port++)
+    if (OpenedBy[Port] == File)
+    {
+      (*pUart).Status[Port] &= ~UART_DATA_READY;
+      UartPort[Port].State = UART_EXIT;
+      OpenedBy[Port] = NULL;
+      printk("Close uart port %d\n", Port);
+    }
+  return 0;
+}
+
+
 static const struct file_operations Device1Entries =
 {
     .owner = THIS_MODULE,
@@ -3997,6 +3915,7 @@ static const struct file_operations Device1Entries =
     .write = Device1Write,
     .mmap = Device1Mmap,
     .ioctl = Device1Ioctl,
+    .release = Device1Release
 };
 
 static struct miscdevice Device1 =
@@ -4047,8 +3966,6 @@ static int Device1Init(void)
       for (Tmp = 0; Tmp < INPUTS; Tmp++)
       {
         UartPort[Tmp] = UartPortDefault;
-        UartConfigured[Tmp] = 0;
-
         if (Tmp == DEBUG_UART)
         {
           UartPort[Tmp].BitRate = 115200;
@@ -4113,6 +4030,9 @@ static int Device1Init(void)
     printk("UART_SET_CONFIG %x\n", UART_SET_CONFIG);
     printk("UART_RAW_READ %x\n", UART_RAW_READ);
     printk("UART_RAW_WRITE %x\n", UART_RAW_WRITE);
+    printk("UART_CONNECT %x\n", UART_CONNECT);
+    printk("UART_DISCONNECT %x\n", UART_DISCONNECT);
+    printk("UART_SETMODE %x\n", UART_SETMODE);
     printk("uartctl sz %d\n", sizeof(c));
     printk("port offset %d\n", (((char *) &c.Port) - (char *) &c));
     printk("New uart driver\n");
@@ -4187,165 +4107,12 @@ static void Device1Exit(void)
 
 }
 
-// DEVICE2 ********************************************************************
-
-#define   BUFFER_LNG      16
-
-static int Device2Ioctl(struct inode *pNode, struct file *File,
-    unsigned int Request, unsigned long Pointer)
-{
-  int Result = 0;
-  TSTUART Tstuart;
-  DATA8 Poi;
-  UBYTE Port;
-
-  copy_from_user((void*) &Tstuart, (void*) Pointer, sizeof(TSTUART));
-  Port = Tstuart.Port;
-
-  switch (Request)
-  {
-  case TST_UART_OFF:
-    { // Normal mode
-
-      for (Port = 0; Port < INPUTS; Port++)
-      {
-        (*pUart).Status[Port] &= ~UART_DATA_READY;
-        UartPort[Port].State = UART_EXIT;
-      }
-      TestMode = 0;
-    }
-    break;
-
-  case TST_UART_ON:
-    { // Test mode
-
-      TestMode = 1;
-      for (Port = 0; Port < INPUTS; Port++)
-      {
-        UartPortDisable(Port);
-        UartPort[Port] = UartPortDefault;
-        (*pUart).Status[Port] = 0;
-        UartPort[Port].State = UART_IDLE;
-      }
-    }
-    break;
-
-  case TST_UART_EN:
-    {
-      for (Port = 0; Port < INPUTS; Port++)
-      {
-        UartPort[Port] = UartPortDefault;
-        UartPort[Port].BitRate = Tstuart.Bitrate;
-        UartPort[Port].State = UART_INIT;
-      }
-    }
-    break;
-
-  case TST_UART_DIS:
-    {
-      for (Port = 0; Port < INPUTS; Port++)
-      {
-        (*pUart).Status[Port] &= ~UART_DATA_READY;
-        UartPort[Port].State = UART_EXIT;
-      }
-    }
-    break;
-
-  case TST_UART_WRITE:
-    { // Write data to uart
-
-      for (Poi = 0; (Poi < Tstuart.Length) && (Poi < UART_BUFFER_SIZE); Poi++)
-      {
-        UartPort[Port].OutBuffer[Poi] = Tstuart.String[Poi];
-      }
-      UartPort[Port].OutPointer = 0;
-      UartPort[Port].OutLength = (DATA8) Poi;
-    }
-    break;
-
-  case TST_UART_READ:
-    { // Read data from uart
-
-      for (Poi = 0;
-          (Poi < UartPort[Port].InPointer) && (Poi < Tstuart.Length)
-              && (Poi < UART_BUFFER_SIZE); Poi++)
-      {
-        Tstuart.String[Poi] = UartPort[Port].InBuffer[Poi];
-      }
-
-      copy_to_user((void*) Pointer, (void*) &Tstuart, sizeof(TSTUART));
-
-      UartPort[Port].InPointer = 0;
-    }
-    break;
-
-  }
-  return (Result);
-}
-
-static ssize_t Device2Write(struct file *File, const char *Buffer, size_t Count,
-    loff_t *Data)
-{
-  int Lng = 0;
-
-  return (Lng);
-}
-
-static ssize_t Device2Read(struct file *File, char *Buffer, size_t Count,
-    loff_t *Offset)
-{
-  int Lng = 0;
-
-  return (Lng);
-}
-
-static const struct file_operations Device2Entries =
-{
-    .owner = THIS_MODULE,
-    .read = Device2Read,
-    .write = Device2Write,
-    .ioctl = Device2Ioctl
-};
-
-static struct miscdevice Device2 =
-{
-    MISC_DYNAMIC_MINOR,
-    DEVICE2_NAME,
-    &Device2Entries
-};
-
-static int Device2Init(void)
-{
-  int Result = -1;
-
-  Result = misc_register(&Device2);
-  if (Result)
-  {
-    printk("  %s device register failed\n", DEVICE2_NAME);
-  }
-  else
-  {
-#ifdef DEBUG
-    printk("  %s device register succes\n",DEVICE2_NAME);
-#endif
-  }
-
-  return (Result);
-}
-
-static void Device2Exit(void)
-{
-  misc_deregister(&Device2);
-#ifdef DEBUG
-  printk("  %s device unregistered\n",DEVICE2_NAME);
-#endif
-}
 
 // MODULE *********************************************************************
 
-#ifndef PCASM
+
 module_param (HwId, charp, 0);
-#endif
+
 
 static int ModuleInit(void)
 {
@@ -4380,7 +4147,6 @@ static int ModuleInit(void)
 #endif
 
       Device1Init();
-      Device2Init();
 
     }
   }
@@ -4394,7 +4160,6 @@ static void ModuleExit(void)
   printk("%s exit started\n",MODULE_NAME);
 #endif
 
-  Device2Exit();
   Device1Exit();
 
 #ifndef   DISABLE_PRU_UARTS
