@@ -2211,7 +2211,6 @@ static void UartPortSetup(UBYTE Port, ULONG BitRate)
 }
 
 UBYTE WriteRequest[INPUTS];
-
 static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 {
   UBYTE Port;
@@ -2237,7 +2236,6 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
 
     if ((UartPort[Port].State > UART_ENABLE))
     { // If port active
-
       if (++UartPort[Port].BreakTimer
           >= (UART_BREAK_TIME / UART_TIMER_RESOLUTION))
       { // Reset state machine if break received
@@ -2387,7 +2385,7 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
               TypeData[Port][0] = TypeDefaultUart[1];
               UartPort[Port].State = UART_TERMINAL;
               Changed[Port][0] = 1;
-              (*pUart).Status[Port] |= UART_PORT_CHANGED;
+              (*pUart).Status[Port] |= (UART_PORT_CHANGED|UART_PORT_ERROR);
             }
           }
           break;
@@ -3621,11 +3619,9 @@ static int Device1Ioctl(struct inode *pNode, struct file *File,
     {
       pDevCtl = (DEVCTL *)Pointer;
       Port = pDevCtl->Port;
-      printk("try connect %d\n", Port);
       if (Port < 0 || Port >= INPUTS || OpenedBy[Port] != NULL)
         return -1;
       OpenedBy[Port] = File;
-      printk("Uart connect %d\n", Port);
     }
     break;
 
@@ -3638,7 +3634,6 @@ static int Device1Ioctl(struct inode *pNode, struct file *File,
       (*pUart).Status[Port] &= ~UART_DATA_READY;
       UartPort[Port].State = UART_EXIT;
       OpenedBy[Port] = NULL;
-      printk("Uart disconnect %d\n", Port);
     }
     break;
 
@@ -3895,14 +3890,12 @@ static ssize_t Device1Release(struct inode *Inode, struct file *File)
 {
   // release any open devices
   int Port;
-  printk("UART Release %x\n", File);
   for(Port = 0; Port < INPUTS; Port++)
     if (OpenedBy[Port] == File)
     {
       (*pUart).Status[Port] &= ~UART_DATA_READY;
       UartPort[Port].State = UART_EXIT;
       OpenedBy[Port] = NULL;
-      printk("Close uart port %d\n", Port);
     }
   return 0;
 }

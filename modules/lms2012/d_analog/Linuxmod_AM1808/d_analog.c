@@ -1358,7 +1358,6 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
   UWORD *pData;
   UWORD Data;
   UWORD Input;
-  UBYTE oldColor = Color;
   // restart timer
   hrtimer_forward_now(pTimer, NextTime);
 
@@ -1545,8 +1544,6 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
     }
     NxtcolorLatchedCmd[InputPoint2] = NxtcolorCmd[InputPoint2];
   }
-  if (Color != oldColor)
-    printk("Color change %x\n", Color);
   return (HRTIMER_RESTART);
 }
 
@@ -2041,7 +2038,6 @@ static void resetSensor(int Port)
 static void sendMode(int Port, int mode)
 {
   int i;
-  printk("Set mode %x\n", mode);
   for (i = 0; i < 8; i++)
   {
     // Set the data
@@ -2879,7 +2875,7 @@ static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
     Char = Buf[1];
     if (Port < INPUTS)
     {
-      printk("Port %d cmd %x opne by %x\n", Port, Char, InputPort[Port].OpenedBy);
+      //printk("Port %d cmd %x opne by %x\n", Port, Char, InputPort[Port].OpenedBy);
       // check it is open
       if ((Char != 'c') && (InputPort[Port].OpenedBy == NULL))
         return -1;
@@ -2900,7 +2896,7 @@ static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
         { // Open the port
           if (InputPort[Port].OpenedBy != NULL)
             return -1;
-          printk("Port %d opened by %x\n", Port, File);
+          //printk("Port %d opened by %x\n", Port, File);
           InputPort[Port].OpenedBy = File;
           InputPort[Port].State = DCM_DISABLED;
         }
@@ -2962,7 +2958,7 @@ static ssize_t Device3Write(struct file *File, const char *Buffer, size_t Count,
           {
             if ((Char >= 0x0D) && (Char <= 0x11))
             { // NXT color sensor setup
-              printk("set color\n");
+              //printk("set color\n");
               if (NxtColorActive[Port])
               {
                 NxtColorCommStop(Port);
@@ -3061,14 +3057,14 @@ static ssize_t Device3Release(struct inode *Inode, struct file *File)
 {
   // release any open devices
   int Port;
-  printk("Release %x\n", File);
+  //printk("Release %x\n", File);
   for(Port = 0; Port < INPUTS; Port++)
     if (InputPort[Port].OpenedBy == File)
     {
       InputPortFloat(Port);
       InputPort[Port].State = DCM_DISABLED;
       InputPort[Port].OpenedBy = NULL;
-      printk("Release input port %d\n", Port);
+      //printk("Release input port %d\n", Port);
     }
   for(Port = 0; Port < INPUTS; Port++)
     if (OutputPort[Port].OpenedBy == File)
@@ -3076,7 +3072,7 @@ static ssize_t Device3Release(struct inode *Inode, struct file *File)
       OutputPortFloat(Port);
       OutputPort[Port].State = DCM_DISABLED;
       OutputPort[Port].OpenedBy = NULL;
-      printk("Release Output port %d\n", Port);
+      //printk("Release Output port %d\n", Port);
     }
   return 0;
 }

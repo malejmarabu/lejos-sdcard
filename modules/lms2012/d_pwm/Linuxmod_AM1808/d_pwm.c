@@ -1238,7 +1238,6 @@ static ssize_t Device1Release(struct inode *Inode, struct file *File)
 {
   // release any open devices
   int Port;
-  printk("IIC Release %x\n", File);
   for(Port = 0; Port < NO_OF_OUTPUT_PORTS; Port++)
     if (Motor[Port].OpenedBy == File)
     {
@@ -1246,7 +1245,6 @@ static ssize_t Device1Release(struct inode *Inode, struct file *File)
       pMotor[Port].state = REG_IDLE;
       Motor[Port].State = STATE_IDLE;
       Motor[Port].OpenedBy = NULL;
-      printk("Close motor port %d\n", Port);
     }
   return 0;
 }

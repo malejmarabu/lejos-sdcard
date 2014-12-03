@@ -1053,6 +1053,7 @@ UART;
 #define   UART_PORT_CHANGED       0x01        //!< Input port changed
 #define   UART_DATA_READY         0x08        //!< Data is ready
 #define   UART_WRITE_REQUEST      0x10        //!< Write request
+#define   UART_PORT_ERROR         0x80        //!< Sensor error
 
 
 typedef   struct

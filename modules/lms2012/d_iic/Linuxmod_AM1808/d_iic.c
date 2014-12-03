@@ -477,13 +477,11 @@ static ssize_t Device1Release(struct inode *Inode, struct file *File)
 {
   // release any open devices
   int Port;
-  printk("IIC Release %x\n", File);
   for(Port = 0; Port < INPUTS; Port++)
     if (OpenedBy[Port] == File)
     {
       IicPortDisable(Port);
       OpenedBy[Port] = NULL;
-      printk("Close iic port %d\n", Port);
     }
   return 0;
 }
