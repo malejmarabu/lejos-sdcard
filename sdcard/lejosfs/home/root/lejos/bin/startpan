@@ -1,0 +1,214 @@
+#! /bin/sh
+# run this command with 6 parameters a PIN the mode/AP name
+# IP address, the netmask, gateway, dns server and domain.
+# if any is missing a default will be read from the file system
+. /etc/default/lejos
+. ${LEJOS_HOME}/bin/funcs.sh
+log "Start PAN..."
+LJBIN=${LEJOS_HOME}/bin
+IFS=' ' read ipaddress netmask gateway dns domain < ${LJBIN}/netaddress 2> /dev/null
+echo ip $ipaddress mask $netmask gw $gateway dns $dns
+ipaddress=${3:-$ipaddress}
+ipaddress=${ipaddress:-0.0.0.0}
+netmask=${4:-$netmask}
+netmask=${netmask:-0.0.0.0}
+gateway=${5:-$gateway}
+gateway=${gateway:-0.0.0.0}
+dns=${6:-$dns}
+dns=${dns:-0.0.0.0}
+echo ip $ipaddress mask $netmask gw $gateway dns $dns
+hostname=`hostname`
+# set default pin if none specified
+pin=`cat /etc/bluetooth/btpin 2> /dev/null`
+pin=${1:-$pin} 
+pin=${pin:-1234}
+# set the default mode if none specified
+mode=`cat ${LJBIN}/utils/panmode.conf 2> /dev/null`
+mode=${2:-$mode} 
+mode=${mode:-AP}
+echo host $hostname mode $mode pin $pin
+# set global defaults for unspecified values
+if [ $dns = "0.0.0.0" ]; then
+  dns=
+  domain=
+  while read k1 v1;
+  do
+    case "$k1" in
+      "search")
+        domain=${domain:-$v1};;
+      "nameserver")
+        dns=${dns:-$v1};;
+    esac 
+  done < /etc/resolv.conf
+fi
+echo dns $dns domain $domain
+if [ $gateway = "0.0.0.0" ]; then
+  route -n > /tmp/tmproute
+  while read dest gw ignore;
+  do
+    if [ $dest = "0.0.0.0" ]; then
+      gateway=$gw
+      break
+    fi
+  done < /tmp/tmproute
+  rm /tmp/tmproute
+fi
+echo gateway $gateway
+if [ $netmask = "0.0.0.0" ]; then
+  netmask=255.255.255.0
+fi
+echo netmask $netmask
+log "Mode: $mode"
+
+
+# validate the address
+if [ $ipaddress = "0.0.0.0" ]; then
+  case $mode in
+    "AP"|"AP+")
+      log "Invalid address"
+      exit
+      ;;
+  esac
+fi
+# setup paremeters for access point modes
+apaddr=`expr match "$ipaddress" '.*\.\(.*\)'`
+apnet=`expr match "$ipaddress" '\(.*\)\..*'`
+echo ap $apaddr
+echo apnet $apnet 
+ifnetmask=$netmask
+case $mode in
+  "AP+")
+    # extract base address and validate it is start of pico sub net
+    picomask=248
+    apmask=`expr match "$netmask" '\(.*\)\..*'`
+    maskaddr=$(( ~$picomask & $apaddr ))
+    echo maskaddr $maskaddr
+    if [ $maskaddr != "1" ]; then
+      log "Invalid AP subnet"
+      exit
+    fi
+    ifnetmask="$apmask.$picomask"
+    startaddr="$apnet.$(($apaddr + 1))"
+    endaddr="$apnet.$(($apaddr + 6))"
+    ;;
+  "AP")
+    startaddr="$apnet.$(($apaddr + 1))"
+    endaddr="$apnet.$(($apaddr + 16))"
+    ifnetmask=$netmask
+    ;;
+esac
+
+
+# build dhcpd config file
+echo interface br0 > ${LJBIN}/udhcpd.conf
+echo start $startaddr >> ${LJBIN}/udhcpd.conf
+echo end $endaddr >> ${LJBIN}/udhcpd.conf
+echo opt subnet $netmask >> ${LJBIN}/udhcpd.conf
+if [ $gateway != "0.0.0.0" ]; then
+  echo opt router $gateway >> ${LJBIN}/udhcpd.conf
+fi
+if [ -n "$dns" ]; then
+  echo opt dns $dns >> ${LJBIN}/udhcpd.conf
+  if [ -n "$domain" ]; then
+    echo opt domain $domain >> ${LJBIN}/udhcpd.conf
+  fi
+fi
+echo pidfile /var/run/pandhcp.pid >> ${LJBIN}/udhcpd.conf
+
+# terminate any running servers
+pand --killall
+if [ -f /var/run/pandhcp.pid ]; then
+  kill `cat /var/run/pandhcp.pid`
+fi
+killall agent pand 2> /dev/null
+# give things time to notice they have gone
+log "Stop services"
+sleep 2
+# drop any stale address
+ifconfig br0 0.0.0.0
+#
+
+log "Configure Bluetooth..."
+# configure Bluetooth
+#hciconfig hci0 lm MASTER
+hciconfig hci0 name ${hostname}
+hciconfig hci0 auth
+# make us discoverable
+hciconfig hci0 piscan
+log "Set PIN..."
+# set pin
+agent -a hci0 ${pin} &
+# configure the role dependent stuff
+setgw=0
+if [ $ipaddress != 0.0.0.0 ]; then
+echo address $ipaddress netmask $ifnetmask
+  ifconfig br0 $ipaddress netmask $ifnetmask
+  dhcp=0
+  if [ $gateway != 0.0.0.0 ]; then
+    setgw=1
+  fi
+else
+  dhcp=1
+fi
+status=0
+case $mode in
+  "AP") log "Start AP"
+    udhcpd ${LJBIN}/udhcpd.conf
+    pand --listen --role NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
+    dhcp=0
+    setgw=0
+    ;;
+  "AP+") log "Start AP+"
+    # turn on forwarding
+    echo 1 > /proc/sys/net/ipv4/ip_forward
+    # and arp forwarding
+    echo 1 > /proc/sys/net/ipv4/conf/br0/proxy_arp
+    echo 1 > /proc/sys/net/ipv4/conf/wlan0/proxy_arp
+    udhcpd ${LJBIN}/udhcpd.conf
+    pand --listen --role NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
+    dhcp=0
+    setgw=0
+    ;;
+  "NONE")
+    dhcp=0
+    ;;
+  "USB") log "Start USB client..."
+    if [ $ipaddress = 0.0.0.0 ]; then
+      dhcp=2
+    fi
+    ;;
+  "ANY") log "Search for AP..."
+    pand --auth --role PANU --search --service NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
+    status=1
+    ;;
+  *) log "Connect to $mode"
+    pand --auth --role PANU --connect $mode --service NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
+    status=1
+esac
+if [ $status = 1 ]; then
+  count=10
+  while [ $count -gt 0 ]; do
+    log "Searching..."
+    sleep 2
+    state=`pand --show 2> /dev/null`
+    case $state in
+      "")
+        let count=count-1
+        ;;
+      *)
+        addr=${state:6:17}
+	log "Connect $addr"
+        dhcp=2
+        break
+        ;;
+    esac
+  done
+fi
+
+if [ $dhcp = 1 ]; then
+  log "Request IP address..."
+  udhcpc --retries=5 -i br0 -h ${hostname} -b --pidfile /var/run/pandhcp.pid
+fi
+if [ $setgw = 1 ]; then
+  route add default gw $gateway br0
+fi

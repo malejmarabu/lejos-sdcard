@@ -41,7 +41,7 @@ spinout()
             echo -n -e "\r "
             lastout
             logsize=$sz
-            sleep 2
+            sleep 0.5
         fi
         echo -n -e "\r$spinchar"
         sleep $spinpause

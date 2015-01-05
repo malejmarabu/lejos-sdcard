@@ -8,26 +8,13 @@ log "Start USB net..."
 LJBIN=${LEJOS_HOME}/bin
 NETADDRESS=`cat ${LJBIN}/netaddress`
 HOSTNAME=`hostname`
-# construct config file - nasty but works so long as the address is x.x.x.1!
-echo interface br0 > ${LJBIN}/udhcpd.conf
-echo start ${NETADDRESS}0 >> ${LJBIN}/udhcpd.conf
-echo end ${NETADDRESS}9 >> ${LJBIN}/udhcpd.conf
-echo opt subnet 255.255.255.0 >> ${LJBIN}/udhcpd.conf
-# create the bridge and configure it
-brctl addbr br0
-ifconfig br0 ${NETADDRESS} netmask 255.255.255.0
-brctl setfd br0 0
-brctl stp br0 off
-# setup the USB interface
-#modprobe g_ether
-ifconfig usb0 0.0.0.0
-brctl addif br0 usb0
-# make this the default gateway for now
-route add default gw ${NETADDRESS}0 br0
-# start dhcpd
-udhcpd ${LJBIN}/udhcpd.conf
+ifup usb0
+ifup usb1
+brctl show > /log
+ifconfig >> /log
+cat /var/run/ifstate >> /log
 # configure and start bluetooth using default pin
-${LJBIN}/startbt
+${LJBIN}/startpan
 # Now we start wlan
 ${LJBIN}/startwlan
 

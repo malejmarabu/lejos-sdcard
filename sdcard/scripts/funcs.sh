@@ -1,13 +1,30 @@
+waitDisplay()
+{
+  local now=$(date +%s)
+  if [ "$prevTime" = $now ]; then
+    sleep 1
+    now=$(date +%s)
+  fi
+  export prevTime=$now
+}
+
 log()
 {
+  waitDisplay
   echo $1 >> /tmp/logfile
   echo $1 >> /tmp/debug
   echo $1
-  sleep 2
+}
+
+warning()
+{
+  log $1
+  sleep 5
 }
 
 startLog()
 {
+  export prevTime=0
   setterm -clear > /dev/tty1
   # make sure terminal is enabled
   echo 1 > /sys/class/vtconsole/vtcon1/bind
@@ -24,6 +41,7 @@ startLog()
 
 stopLog()
 {
+  waitDisplay
   # stop spinner
   rm /tmp/logfile 2> /dev/null
   # disable console
