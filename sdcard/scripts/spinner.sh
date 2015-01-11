@@ -71,5 +71,6 @@ if [[ -f $logfile ]]; then
         spinout "\\"
         spinout "|"
     done
+    echo -n -e "\r "
     echo
 fi

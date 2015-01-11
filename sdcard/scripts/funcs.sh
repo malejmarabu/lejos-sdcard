@@ -18,7 +18,7 @@ log()
 
 warning()
 {
-  log $1
+  log "$1"
   sleep 5
 }
 
@@ -44,6 +44,7 @@ stopLog()
   waitDisplay
   # stop spinner
   rm /tmp/logfile 2> /dev/null
+  sleep 1
   # disable console
   echo 0 > /sys/class/vtconsole/vtcon1/bind
 }
