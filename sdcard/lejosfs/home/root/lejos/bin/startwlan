@@ -11,7 +11,7 @@ if [ -f /var/run/wifidhcp.pid ]; then
   kill `cat /var/run/wifidhcp.pid`
 fi
 killall wpa_supplicant 2> /dev/null
-log "Check configuration..."
+log "Check config..."
 # check for interface
 iface=`ifconfig -a | grep wlan0`
 if [ "$iface" = "" ]; then
@@ -19,20 +19,18 @@ if [ "$iface" = "" ]; then
   exit
 fi
 # start wpa_supplicant note must use the Lego version not the default system
-echo hostname is ${HOSTNAME}
-echo searching for wlan
-if [ -f ${LJBIN}/utils/wpa_supplicant.conf ];
+if [ -f ${LEJOS_HOME}/config/wpa_supplicant.conf ];
 then
-  log "Using lejos config"
-  config=${LJBIN}/utils/wpa_supplicant.conf
+  log "Use lejos config"
+  config=${LEJOS_HOME}/config/wpa_supplicant.conf
 else
-  log "Using system config"
+  log "Use system config"
   config=/etc/wpa_supplicant.conf
 fi
 if [ ! -f $config ];
 then
   log "No wpa config"
-  ${LJBIN}/wpa_supplicant -B -Dwext -iwlan0 -c${LJBIN}/utils/base_wpa_supplicant.conf > /dev/null 2>&1
+  ${LJBIN}/wpa_supplicant -B -Dwext -iwlan0 -c${LEJOS_HOME}/config/base_wpa_supplicant.conf > /dev/null 2>&1
   exit
 fi
 log "Run supplicant..."
@@ -41,15 +39,15 @@ count=20
 while [ $count -gt 0 ]; do
   sleep 2 
   state=`wpa_cli status | grep state 2> /dev/null`
-  echo $state
+  echo ${state/wpa_state=/}
   case $state in
     *COMPLETED) break;;
     *) let count=count-1;;
   esac
-  log "Searching for AP..."
+  log "Search for AP..."
 done 
 wpa_cli status | grep sid 2> /dev/null
 # get ip address etc.
-log "Request IP address..."
+log "Request address..."
 exec udhcpc --retries=10 --now -i wlan0 -h ${HOSTNAME} --pidfile /var/run/wifidhcp.pid
 

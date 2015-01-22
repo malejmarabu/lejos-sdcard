@@ -44,10 +44,13 @@ then
   then
     cp $rootfs/etc/wpa_supplicant.conf $bootfs 2> /dev/null
   fi
-  cp $rootfs/home/root/lejos/bin/utils/wpa_supplicant.conf $bootfs/wpa_supplicant.lejos 2> /dev/null
-  if [ ! -f $bootfs/netaddress ]
+  if [ ! -f $bootfs/wpa_supplicant.lejos ]
   then
-    cp $rootfs/home/root/lejos/bin/netaddress $bootfs 2> /dev/null
+    cp $rootfs/home/root/lejos/config/wpa_supplicant.conf $bootfs/wpa_supplicant.lejos 2> /dev/null
+  fi
+  if [ ! -f $bootfs/pan.conf ]
+  then
+    cp $rootfs/home/root/lejos/config/pan.conf $bootfs/pan.conf 2> /dev/null
   fi
 fi
 sync

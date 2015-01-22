@@ -1,17 +1,20 @@
 waitDisplay()
 {
   local now=$(date +%s)
-  if [ "$prevTime" = $now ]; then
-    sleep 1
+  prevTime=$(date -r /tmp/debug +%s)
+  prevTime=$(( $prevTime + 1 ))
+  if [ "$prevTime" -ge "$now" ]; then
+    sleep 1.5
     now=$(date +%s)
   fi
-  export prevTime=$now
 }
 
 log()
 {
   waitDisplay
-  echo $1 >> /tmp/logfile
+  if [[ -f /tmp/logfile ]]; then
+    echo $1 >> /tmp/logfile
+  fi
   echo $1 >> /tmp/debug
   echo $1
 }

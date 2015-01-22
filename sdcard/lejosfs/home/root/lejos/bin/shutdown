@@ -2,12 +2,14 @@
 . /etc/default/lejos
 . ${LEJOS_HOME}/bin/funcs.sh
 startLog
+echo -n "3 " > /dev/lms_ui
 log "Power off..."
 log "5"
 log "5 4"
 log "5 4 3"
 log "5 4 3 2"
 log "5 4 3 2 1"
-log ""
+log "Power off"
 stopLog
+echo -n "2 " > /dev/lms_ui
 sync;sync

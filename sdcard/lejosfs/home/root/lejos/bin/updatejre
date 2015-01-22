@@ -2,6 +2,7 @@
 . /etc/default/lejos
 . ${LEJOS_HOME}/bin/funcs.sh
 # check for a newer version of java on the dos  part of the sdcard
+log "Update Java..."
 log "Check jre version"
 mkdir /media/bootfs 2> /dev/null
 mount /dev/mmcblk0p1 /media/bootfs

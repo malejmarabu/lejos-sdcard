@@ -1,7 +1,7 @@
 #! /bin/sh
 . /etc/default/lejos
 sync
-
+log "Load modules..."
 #var=$(printf 'HostStr=%s SerialStr=%s' $(cat ${LMS2012_SETTINGS}/BrickName) $(cat ${LMS2012_SETTINGS}/BTser))
 #echo $var > ${LMS2012_SETTINGS}/UsbInfo.dat
 HwId=`cat /var/volatile/HwId`

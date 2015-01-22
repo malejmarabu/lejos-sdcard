@@ -30,8 +30,6 @@ cp mod/*.ko "$rootfs"/$LJHOME/mod
 cp version "$rootfs"/$LJHOME
 cp lib/*.so "$rootfs"/usr/lib
 sync
-log "Configure network"
-sh -c "echo $ipaddress > '$rootfs'/$LJHOME/bin/netaddress"
 log "Install links"
 cd $rootfs/bin
 ln -s ../$LJHOME/bin/jrun jrun
@@ -49,9 +47,9 @@ cp -r libjna "$rootfs"/$LJHOME
 cp jna.jar "$rootfs"/$LJHOME/libjna/usr/share/java
 log "Copy config files"
 cp $bootfs/wpa_supplicant.conf "$rootfs"/etc 2> /dev/null
-cp $bootfs/wpa_supplicant.lejos $rootfs/$LJHOME/bin/utils/wpa_supplicant.conf 2> /dev/null
 cp $bootfs/hostname $rootfs/etc 2> /dev/null
-cp $bootfs/netaddress $rootfs/$LJHOME/bin 2> /dev/null
+cp $bootfs/wpa_supplicant.lejos $rootfs/$LJHOME/config/wpa_supplicant.conf 2> /dev/null
+cp $bootfs/pan.conf $rootfs/$LJHOME/config/ 2> /dev/null
 ls $bootfs
 cd $bootfs
 ls
