@@ -1,4 +1,6 @@
 #!/bin/bash
-cd rtl8192CU*
-./buildmod 8192cu
+source ./env_setup
+cd rtl8188C*
+cp *.ko ../bin
+make
 cd ..
