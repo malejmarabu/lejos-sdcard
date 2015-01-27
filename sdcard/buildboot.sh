@@ -16,6 +16,8 @@ sudo dpkg-deb -x external/libreadline* $basefs
 sudo dpkg-deb -x external/libselinux* $basefs
 sudo dpkg-deb -x external/libdevmapper* $basefs
 sudo dpkg-deb -x external/e2fsck-static* $basefs
+sudo dpkg-deb -x external/libiw30* $basefs
+sudo dpkg-deb -x external/wireless-tools* $basefs
 sudo cp scripts/init $basefs
 sudo rm rootfs.cpio 2> /dev/null
 cd "$basefs"

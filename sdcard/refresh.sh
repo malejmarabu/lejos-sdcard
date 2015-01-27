@@ -21,4 +21,6 @@ wget -N -q http://ftp.debian.org/debian/pool/main/p/parted/libparted0debian1_2.3
 wget -N -q http://ftp.debian.org/debian/pool/main/r/readline6/libreadline6_6.1-3_armel.deb
 wget -N -q http://ftp.debian.org/debian/pool/main/l/lvm2/libdevmapper1.02.1_1.02.48-5_armel.deb
 wget -N -q http://ftp.debian.org/debian/pool/main/k/klibc/klibc-utils_1.5.20-1+squeeze1_armel.deb
+wget -N -q http://ftp.debian.org/debian/pool/main/w/wireless-tools/libiw30_30~pre9-5_armel.deb
+wget -N -q http://ftp.debian.org/debian/pool/main/w/wireless-tools/wireless-tools_30~pre9-5_armel.deb
 .cd ..

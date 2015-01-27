@@ -83,7 +83,7 @@ setGateway()
   fi
 }
 
-log "Start PAN..."
+log "Configure PAN..."
 LJBIN=${LEJOS_HOME}/bin
 IFS=' ' read mode apname apaddress ipaddress netmask broadcast gateway dns domain < ${LEJOS_HOME}/config/pan.config 2> /dev/null
 #echo ip $ipaddress mask $netmask bcast $broadcast gw $gateway dns $dns
@@ -133,17 +133,12 @@ apnet=`expr match "$ipaddress" '\(.*\)\..*'`
 #echo ap $apaddr
 #echo apnet $apnet 
 ifnetmask=$netmask
-if [ $broadcast = "0.0.0.0" ]; then
-  dhcpbcast="$apnet.255"
-else
-  dhcpbcast=$broadcast
-fi
 
 stopServices
 # configure access point specific settings
 case $mode in
   "AP+")
-    log "start AP+..."
+    log "Start AP+..."
     # set global defaults for unspecified values
     if [ $dns = "0.0.0.0" ]; then
       dns=
@@ -173,17 +168,24 @@ case $mode in
     fi
 #echo gateway $gateway
     # extract base address and validate it is start of pico sub net
-    picomask=248
+    picomask=240
     apmask=`expr match "$netmask" '\(.*\)\..*'`
     maskaddr=$(( ~$picomask & $apaddr ))
     #echo maskaddr $maskaddr
-    if [ $maskaddr != "1" ]; then
+    if [ $maskaddr != "0" ]; then
       warning "Invalid AP subnet"
       exit
     fi
     ifnetmask="$apmask.$picomask"
+    bcast=$(( $apaddr + 15 ))
+    
     startaddr="$apnet.$(($apaddr + 1))"
-    endaddr="$apnet.$(($apaddr + 6))"
+    endaddr="$apnet.$(($apaddr + 14))"
+    if [ $broadcast = "0.0.0.0" ]; then
+      dhcpbcast="$apnet.$bcast"
+    else
+      dhcpbcast=$broadcast
+    fi
     writeDHCPConf "$startaddr" "$endaddr" "$netmask" "$dhcpbcast" "$gateway" "$dns" "$domain"
     configureBridge "$ipaddress" "$ifnetmask" "0.0.0.0"
     # turn on forwarding
@@ -198,6 +200,11 @@ case $mode in
     log "Start AP..."
     startaddr="$apnet.$(($apaddr + 1))"
     endaddr="$apnet.$(($apaddr + 16))"
+    if [ $broadcast = "0.0.0.0" ]; then
+      dhcpbcast="$apnet.255"
+    else
+      dhcpbcast=$broadcast
+    fi
     writeDHCPConf "$startaddr" "$endaddr" "$netmask" "$dhcpbcast" "$gateway" "$dns" "$domain"
     configureBridge "$ipaddress" "$netmask" "0.0.0.0"
     udhcpd ${LJBIN}/udhcpd.conf

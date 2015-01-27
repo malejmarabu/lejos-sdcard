@@ -1,7 +1,7 @@
 #! /bin/sh
 . /etc/default/lejos
 . ${LEJOS_HOME}/bin/funcs.sh
-log "Start WiFi..."
+log "Configure WiFi..."
 # get our network address
 LJBIN=${LEJOS_HOME}/bin
 HOSTNAME=`hostname`
