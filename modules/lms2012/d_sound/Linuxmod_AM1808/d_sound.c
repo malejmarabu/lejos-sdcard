@@ -562,11 +562,11 @@ static void cancel(void)
   TimerMode = IDLE;
 }
 
+static char CommandBuffer[8192 + 1]; // Space for command @ byte 0
+
 static ssize_t Device1Write(struct file *File, const char *Buffer, size_t Count,
     loff_t *Data)
 {
-
-  char CommandBuffer[1024 + 1];	// Space for command @ byte 0
   UWORD Frequency;
   UWORD newPeriod;
   UWORD newPwmLevel;

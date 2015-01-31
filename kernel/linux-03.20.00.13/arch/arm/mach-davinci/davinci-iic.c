@@ -62,7 +62,7 @@ struct IIC_control_t IicCtrl;
 static bool iic_enabled = false;
 
 // Structure used for Fiq interrupt access to sound data and hardware
-#define SOUND_SAMPLES 8000
+#define SOUND_SAMPLES 32000
 struct SOUND_control_t
 {
   u16 Samples[SOUND_SAMPLES];
