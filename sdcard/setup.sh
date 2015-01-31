@@ -37,6 +37,7 @@ dpkg-deb -x external/firmware-brcm80211* $img/firmware
 dpkg-deb -x external/firmware-libertas* $img/firmware
 dpkg-deb -x external/firmware-ralink* $img/firmware
 dpkg-deb -x external/firmware-realtek* $img/firmware
+cp ../modules/net/rtl8188eu*/rtl8188eufw.bin $img/firmware/lib/firmware/rtlwifi/
 cd $img/lejosfs
 dpkg-deb --fsys-tarfile ../../external/bridge-utils* | tar x ./usr/sbin/brctl
 cd ../..

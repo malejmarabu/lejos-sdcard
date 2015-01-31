@@ -20,11 +20,11 @@ umount /media/bootfs
 cd $LEJOS_HOME/bin
 . ./funcs.sh
 startLog
-log "Starting..."
+log "Starting"
 ./check.sh $device $bootfs $rootfs
 ./partition.sh $device
 ./install.sh $bootfs $rootfs 
-log "Rebooting..."
+log "Rebooting"
 log "5"
 log "5 4"
 log "5 4 3"

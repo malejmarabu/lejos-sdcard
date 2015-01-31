@@ -6,7 +6,7 @@
 # Modified for use with leJOS SD card by Andy
 . /etc/default/rcS
 
-echo -n -e "Check SD card...      \r" > /dev/tty1
+echo -n -e "Check SD card         \r" > /dev/tty1
 sleep 1
 #
 # Set SULOGIN in /etc/default/rcS to yes if you want a sulogin to be spawned
@@ -147,7 +147,7 @@ else
         dumb|network|unknown|"") spinner="" ;;
     esac
     test `uname -m` = s390 && spinner="" # This should go away
-    echo -n -e "Check filesystem...   \r" > /dev/tty1
+    echo -n -e "Check filesystem      \r" > /dev/tty1
     sleep 1
     e2fsck.static $force $fix /dev/root </dev/null 
     RTC=$?
@@ -210,7 +210,7 @@ if ! grep -q "^$ROOTFSDEV\>" /proc/mounts; then
 fi
 if [ x$(grep "^$ROOTFSDEV\>" /proc/mounts | awk '{print $4}') = "x$rootmode" ]; then
 	echo "Root filesystem already $rootmode, not remounting"
-echo -n -e "no remount             \r" > /dev/tty1 
+echo -n -e "No remount             \r" > /dev/tty1 
 sleep 1
 	exit 0
 fi
@@ -223,7 +223,7 @@ fi
 #	This part is only needed if the rootfs was mounted ro.
 #
 echo "Remounting root file system..."
-echo -n -e "remount             \r" > /dev/tty1 
+echo -n -e "Remount file system \r" > /dev/tty1 
 sleep 1
 mount -n -o remount,$rootmode /
 if test "$rootmode" = rw
@@ -233,15 +233,10 @@ then
 		rm -f /etc/mtab~ /etc/nologin
 		: > /etc/mtab
 	fi
-echo -n -e "remount 1             \r" > /dev/tty1 
-sleep 1
 	mount -f -o remount /
 	mount -f -o remount /proc
-echo -n -e "remount 2             \r" > /dev/tty1 
-sleep 1
 	test "$devfs" && grep -q '^devfs /dev' /proc/mounts && mount -f "$devfs"
 fi
-echo -n -e "complete             \r" > /dev/tty1 
-sleep 1
+echo -n -e "Complete             \r" > /dev/tty1 
 
 : exit 0

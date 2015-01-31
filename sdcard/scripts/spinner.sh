@@ -32,19 +32,26 @@ spinout()
     local spinchar="$1"
     local sz
     local ll
-    if [[ -f $logfile ]]; then
-
-        # Check for new message.
-        sz=$logsize
-        sz=$(ls -l $logfile 2> /dev/null | awk '{print $5;}' 2>/dev/null)
-        if [[ $sz -gt $logsize ]]; then
-            echo -n -e "\r "
-            lastout
-            logsize=$sz
-            sleep 0.5
+    local count=1
+    while [ $count -gt 0 ]; do
+        let count=count-1 
+        if [[ -f $logfile ]]; then
+            # Check for new message.
+            sz=$logsize
+            sz=$(ls -l $logfile 2> /dev/null | awk '{print $5;}' 2>/dev/null)
+            if [[ $sz -gt $logsize ]]; then
+                echo -n -e "\r "
+                lastout
+                logsize=$sz
+                count=10
+            fi
+            sleep $spinpause
+        else
+            return
         fi
+    done
+    if [[ -f $logfile ]]; then
         echo -n -e "\r$spinchar"
-        sleep $spinpause
     fi
 }
 

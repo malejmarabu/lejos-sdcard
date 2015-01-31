@@ -1,7 +1,7 @@
 #! /bin/sh
 . /etc/default/lejos
 . ${LEJOS_HOME}/bin/funcs.sh
-log "Configure WiFi..."
+log "Configure WiFi"
 # get our network address
 LJBIN=${LEJOS_HOME}/bin
 HOSTNAME=`hostname`
@@ -11,13 +11,15 @@ if [ -f /var/run/wifidhcp.pid ]; then
   kill `cat /var/run/wifidhcp.pid`
 fi
 killall wpa_supplicant 2> /dev/null
-log "Check config..."
 # check for interface
 iface=`ifconfig -a | grep wlan0`
 if [ "$iface" = "" ]; then
   log "No device found"
   exit
 fi
+# turn off power saving mode, makes some devices work better
+iwconfig wlan0 power off 2> /dev/null
+log "Check config"
 # start wpa_supplicant note must use the Lego version not the default system
 if [ -f ${LEJOS_HOME}/config/wpa_supplicant.conf ];
 then
@@ -33,21 +35,45 @@ then
   ${LJBIN}/wpa_supplicant -B -Dwext -iwlan0 -c${LEJOS_HOME}/config/base_wpa_supplicant.conf > /dev/null 2>&1
   exit
 fi
-log "Run supplicant..."
+ifconfig wlan0 0.0.0.0
+log "Find access point"
 ${LJBIN}/wpa_supplicant -B -Dwext -iwlan0 -c$config > /dev/null 2>&1
-count=20
+count=10
 while [ $count -gt 0 ]; do
-  sleep 2 
+  sleep 1 
+  log "Searching: $count"
   state=`wpa_cli status | grep state 2> /dev/null`
-  echo ${state/wpa_state=/}
   case $state in
     *COMPLETED) break;;
     *) let count=count-1;;
   esac
-  log "Search for AP..."
 done 
-wpa_cli status | grep sid 2> /dev/null
+if [ $count -eq 0 ]; then
+  warning "No AP found"
+  exit
+fi
+apname=`wpa_cli status | grep sid 2> /dev/null`
+apname=${apname:29}
+log "AP $apname"
 # get ip address etc.
-log "Request address..."
-exec udhcpc --retries=10 --now -i wlan0 -h ${HOSTNAME} --pidfile /var/run/wifidhcp.pid
-
+log "Request address"
+udhcpc --background --retries=10 --timeout=2 -i wlan0 -h ${HOSTNAME} --pidfile /var/run/wifidhcp.pid > /dev/null &
+count=10
+while [ $count -gt 0 ]; do
+  log "Waiting: $count"
+  state=`ifconfig wlan0 | grep "inet" 2> /dev/null`
+  if [ "$state" != "" ]; then
+    break;
+  fi
+  let count=count-1
+  sleep 1
+done 
+if [ $count -eq 0 ]; then
+  warning "Failed to get IP"
+  if [ -f /var/run/wifidhcp.pid ]; then
+    kill `cat /var/run/wifidhcp.pid`
+  fi
+  exit
+fi
+state=`expr match "$state" '.*addr:\(.*\..*\..*\..*\)  Bcast.*'`
+log "IP $state"

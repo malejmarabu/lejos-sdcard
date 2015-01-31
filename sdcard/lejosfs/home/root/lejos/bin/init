@@ -1,9 +1,8 @@
 #! /bin/sh
 . /etc/default/lejos
+. ${LEJOS_HOME}/bin/funcs.sh
 sync
-log "Load modules..."
-#var=$(printf 'HostStr=%s SerialStr=%s' $(cat ${LMS2012_SETTINGS}/BrickName) $(cat ${LMS2012_SETTINGS}/BTser))
-#echo $var > ${LMS2012_SETTINGS}/UsbInfo.dat
+log "Load modules"
 HwId=`cat /var/volatile/HwId`
 echo "Hardware ID: $HwId"
 insmod ${LEJOS_MODULES}/d_iic.ko $HwId

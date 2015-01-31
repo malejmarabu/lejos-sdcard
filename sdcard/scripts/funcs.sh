@@ -1,12 +1,14 @@
 waitDisplay()
 {
-  local now=$(date +%s)
-  prevTime=$(date -r /tmp/debug +%s)
-  prevTime=$(( $prevTime + 1 ))
-  if [ "$prevTime" -ge "$now" ]; then
-    sleep 1.5
-    now=$(date +%s)
+  if [[ -f /var/run/logtime ]]; then
+    local now=$(date +%s)
+    prevTime=$(date -r /var/run/logtime +%s)
+    prevTime=$(( $prevTime + 1 ))
+    if [ "$prevTime" -ge "$now" ]; then
+      sleep 1
+    fi
   fi
+  touch /var/run/logtime
 }
 
 log()
@@ -15,7 +17,6 @@ log()
   if [[ -f /tmp/logfile ]]; then
     echo $1 >> /tmp/logfile
   fi
-  echo $1 >> /tmp/debug
   echo $1
 }
 
@@ -38,7 +39,8 @@ startLog()
   setterm -clear > /dev/tty1
   # load the logo
   cp ${LEJOS_HOME}/images/lejoslogo.ev3i /dev/fb0
-  echo "" > /tmp/logfile
+  rm /tmp/logfile 2> /dev/null
+  touch /tmp/logfile
   ${LEJOS_HOME}/bin/spinner.sh > /dev/tty1 &
 }
 
@@ -58,10 +60,8 @@ error()
   # some sort of error, log it
   log "Install error"
   echo $1 >> /tmp/logfile
-  echo $1 >> /tmp/debug
   # try and save the error info.
   mount /dev/mmcblk0p1 /media/bootfs
-  cp /tmp/debug /media/bootfs
   cp /tmp/logfile /media/bootfs
   umount /media/bootfs
   rm /tmp/logfile
@@ -71,7 +71,7 @@ error()
   echo $1 > /dev/tty1
   echo
   sleep 20
-  echo "Power off..." > /dev/tty1
+  echo "Power off" > /dev/tty1
   sleep 10
   poweroff -f
   exit 1

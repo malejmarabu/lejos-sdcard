@@ -3,7 +3,7 @@
 . ${LEJOS_HOME}/bin/funcs.sh
 startLog
 echo -n "3 " > /dev/lms_ui
-log "Shutdown..."
+log "Shutdown"
 log "5"
 log "5 4"
 log "5 4 3"

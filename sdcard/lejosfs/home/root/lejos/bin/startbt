@@ -14,16 +14,16 @@ stopServices()
 
 configureBluetooth()
 {
-  log "Configure Bluetooth..."
+  log "Configure Bluetooth"
   hciconfig hci0 name ${hostname}
   hciconfig hci0 auth
   # make us discoverable
   hciconfig hci0 piscan
-  log "Set PIN..."
+  log "Set PIN"
   agent -a hci0 $1 &
 }
 
-log "Start Bluetooth..."
+log "Start Bluetooth"
 LJBIN=${LEJOS_HOME}/bin
 # set default values if not on command line
 hostname=`hostname`

@@ -52,8 +52,7 @@ showStatus()
 {
   count=10
   while [ $count -gt 0 ]; do
-    log "Searching..."
-    sleep 2
+    log "Searching: $count"
     state=`pand --show 2> /dev/null`
     case $state in
       "")
@@ -65,6 +64,7 @@ showStatus()
         return
         ;;
     esac
+    sleep 1
   done
   warning "No access point"
   exit 1
@@ -72,8 +72,26 @@ showStatus()
 
 runDHCP()
 {
-  log "Request IP address..."
-  exec udhcpc --retries=5 -i br0 -h ${hostname} -b --pidfile /var/run/pandhcp.pid
+  log "Request address"
+  ifconfig br0 0.0.0.0
+  udhcpc --background --retries=10 --timeout=2 -i br0 -h ${HOSTNAME} --pidfile /var/run/pandhcp.pid > /dev/null
+  count=10
+  while [ $count -gt 0 ]; do
+    log "Waiting: $count"
+    state=`ifconfig wlan0 | grep "inet" 2> /dev/null`
+    if [ "$state" != "" ]; then
+      state=`expr match "$state" '.*addr:\(.*\..*\..*\..*\)  Bcast.*'`
+      log "IP $state"
+      return
+    fi
+    let count=count-1
+    sleep 1
+  done
+  warning "Failed to get IP"
+  if [ -f /var/run/wifidhcp.pid ]; then
+    kill `cat /var/run/wifidhcp.pid`
+  fi
+  exit 1
 }
 
 setGateway()
@@ -83,7 +101,7 @@ setGateway()
   fi
 }
 
-log "Configure PAN..."
+log "Configure PAN"
 LJBIN=${LEJOS_HOME}/bin
 IFS=' ' read mode apname apaddress ipaddress netmask broadcast gateway dns domain < ${LEJOS_HOME}/config/pan.config 2> /dev/null
 #echo ip $ipaddress mask $netmask bcast $broadcast gw $gateway dns $dns
@@ -138,7 +156,7 @@ stopServices
 # configure access point specific settings
 case $mode in
   "AP+")
-    log "Start AP+..."
+    log "Start AP+"
     # set global defaults for unspecified values
     if [ $dns = "0.0.0.0" ]; then
       dns=
@@ -197,7 +215,7 @@ case $mode in
     pand --listen --role NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
     ;;
   "AP")
-    log "Start AP..."
+    log "Start AP"
     startaddr="$apnet.$(($apaddr + 1))"
     endaddr="$apnet.$(($apaddr + 16))"
     if [ $broadcast = "0.0.0.0" ]; then
@@ -213,7 +231,7 @@ case $mode in
   "NONE")
     ;;
   "USB")
-    log "Start USB client..."
+    log "Start USB client"
     if [ $ipaddress != 0.0.0.0 ]; then
       configureBridge "$ipaddress" "$netmask" "$broadcast"
       setGateway "$gateway"
@@ -223,7 +241,7 @@ case $mode in
     ;;
   "BT")
     if [ $apaddress = "*" ]; then
-      log "Search for AP..."
+      log "Find access point"
       pand --auth --role PANU --search --service NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
     else
       log "Connect to $apname"

@@ -2,6 +2,7 @@
 . /etc/default/lejos
 echo "Please wait: booting..."
 mknod /dev/tty1 c 4 1
+echo 0 > /sys/class/vtconsole/vtcon1/bind
 setterm -cursor off > /dev/tty1
 setterm -blank 0 > /dev/tty1
 setterm -linewrap off > /dev/tty1
@@ -15,4 +16,6 @@ echo > /dev/tty1
 ver=`cat /home/root/lejos/version`
 ver=${ver:0:22}
 echo $ver > /dev/tty1
-echo -n -e "Starting...\r" > /dev/tty1
+echo -n -e "Starting\r" > /dev/tty1
+echo 1 > /sys/class/vtconsole/vtcon1/bind
+

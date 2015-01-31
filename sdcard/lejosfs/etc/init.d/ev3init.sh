@@ -1,5 +1,5 @@
 #!/bin/sh
-echo -n -e "Load Bluetooth...      \r" > /dev/tty1
+echo -n -e "Load Bluetooth         \r" > /dev/tty1
 bluetoothd -n > /dev/null 2>&1 &
 
 echo "Initialize Bluetooth..."
@@ -40,7 +40,7 @@ STRING=`echo $STRING | sed "s/\(.*\):\(.*\):\(.*\):\(.*\):\(.*\):\(.*\)/\6:\5:\4
 sleep 2
 hciattach /dev/ttyS2 texas 2000000 "flow" "nosleep" $STRING
 sdptool add SP
-echo -n -e "Load USBNET...         \r" > /dev/tty1
+echo -n -e "Load USBNET            \r" > /dev/tty1
 
 # load g_ether with MAC address based on Bluetooth address
 modprobe g_ether dev_addr=02${ETHSTRING:3} host_addr=12${ETHSTRING:3}
