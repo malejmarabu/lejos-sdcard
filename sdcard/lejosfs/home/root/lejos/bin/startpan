@@ -50,7 +50,10 @@ configureBridge()
 
 showStatus()
 {
-  count=10
+  if [ $persist = "Y" ]; then
+    return
+  fi
+  count=20
   while [ $count -gt 0 ]; do
     log "Searching: $count"
     state=`pand --show 2> /dev/null`
@@ -74,11 +77,14 @@ runDHCP()
 {
   log "Request address"
   ifconfig br0 0.0.0.0
-  udhcpc --background --retries=10 --timeout=2 -i br0 -h ${HOSTNAME} --pidfile /var/run/pandhcp.pid > /dev/null
-  count=10
+  udhcpc --background --retries=4 --timeout=2 -i br0 -h ${hostname} --pidfile /var/run/pandhcp.pid > /dev/null
+  if [ $persist = "Y" ]; then
+    return
+  fi
+  count=20
   while [ $count -gt 0 ]; do
     log "Waiting: $count"
-    state=`ifconfig wlan0 | grep "inet" 2> /dev/null`
+    state=`ifconfig br0 | grep "inet" 2> /dev/null`
     if [ "$state" != "" ]; then
       state=`expr match "$state" '.*addr:\(.*\..*\..*\..*\)  Bcast.*'`
       log "IP $state"
@@ -88,7 +94,7 @@ runDHCP()
     sleep 1
   done
   warning "Failed to get IP"
-  if [ -f /var/run/wifidhcp.pid ]; then
+  if [ -f /var/run/pandhcp.pid ]; then
     kill `cat /var/run/wifidhcp.pid`
   fi
   exit 1
@@ -103,7 +109,8 @@ setGateway()
 
 log "Configure PAN"
 LJBIN=${LEJOS_HOME}/bin
-IFS=' ' read mode apname apaddress ipaddress netmask broadcast gateway dns domain < ${LEJOS_HOME}/config/pan.config 2> /dev/null
+IFS=' ' read mode apname apaddress ipaddress netmask broadcast gateway dns service persist < ${LEJOS_HOME}/config/pan.config 2> /dev/null
+#echo $mode $service $persist
 #echo ip $ipaddress mask $netmask bcast $broadcast gw $gateway dns $dns
 # turn off globing to avoid issues with the "*" in apaddress etc.
 set -f
@@ -204,6 +211,7 @@ case $mode in
     else
       dhcpbcast=$broadcast
     fi
+    hciconfig hci0 lm master
     writeDHCPConf "$startaddr" "$endaddr" "$netmask" "$dhcpbcast" "$gateway" "$dns" "$domain"
     configureBridge "$ipaddress" "$ifnetmask" "0.0.0.0"
     # turn on forwarding
@@ -223,6 +231,7 @@ case $mode in
     else
       dhcpbcast=$broadcast
     fi
+    hciconfig hci0 lm master
     writeDHCPConf "$startaddr" "$endaddr" "$netmask" "$dhcpbcast" "$gateway" "$dns" "$domain"
     configureBridge "$ipaddress" "$netmask" "0.0.0.0"
     udhcpd ${LJBIN}/udhcpd.conf
@@ -240,12 +249,18 @@ case $mode in
     fi
     ;;
   "BT")
+    hciconfig hci0 lm none
+    if [ $persist = "Y" ]; then
+      extra="--persist 10"
+    else
+      extra=""
+    fi
     if [ $apaddress = "*" ]; then
       log "Find access point"
-      pand --auth --role PANU --search --service NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
+      pand --auth --role PANU --search --service $service $extra --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
     else
       log "Connect to $apname"
-      pand --auth --role PANU --connect $apaddress --service NAP --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
+      pand --auth --role PANU --connect $apaddress --service $service $extra --devup ${LJBIN}/btup --devdown ${LJBIN}/btdown
     fi
     showStatus
     if [ $ipaddress != "0.0.0.0" ]; then
