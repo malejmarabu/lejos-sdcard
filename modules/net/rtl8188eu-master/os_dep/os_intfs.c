@@ -56,13 +56,13 @@ static int rtw_preamble = PREAMBLE_LONG;/* long, short, auto */
 static int rtw_scan_mode = 1;/* active, passive */
 static int rtw_adhoc_tx_pwr = 1;
 static int rtw_soft_ap;
-//static int rtw_power_mgnt = 1;
-//static int rtw_ips_mode = IPS_NORMAL;
-static int rtw_power_mgnt = PS_MODE_ACTIVE;
-static int rtw_ips_mode = IPS_NONE;
+static int rtw_power_mgnt = 1;
+static int rtw_ips_mode = IPS_NORMAL;
+//static int rtw_power_mgnt = PS_MODE_ACTIVE;
+//static int rtw_ips_mode = IPS_NONE;
 
-//static int rtw_smart_ps = 2;
-static int rtw_smart_ps = 0;
+static int rtw_smart_ps = 2;
+//static int rtw_smart_ps = 0;
 
 module_param(rtw_ips_mode, int, 0644);
 MODULE_PARM_DESC(rtw_ips_mode, "The default IPS mode");
@@ -98,8 +98,8 @@ static int rtw_ampdu_amsdu;/*  0: disabled, 1:enabled, 2:auto */
 static int rtw_lowrate_two_xmit = 1;/* Use 2 path Tx to transmit MCS0~7 and legacy mode */
 
 static int rtw_rf_config = RF_819X_MAX_TYPE;  /* auto */
-//static int rtw_low_power;
-static int rtw_low_power=0;
+static int rtw_low_power;
+//static int rtw_low_power=0;
 static int rtw_wifi_spec;
 static int rtw_channel_plan = RT_CHANNEL_DOMAIN_MAX;
 static int rtw_AcceptAddbaReq = true;/*  0:Reject AP's Add BA req, 1:Accept AP's Add BA req. */
@@ -107,8 +107,8 @@ static int rtw_AcceptAddbaReq = true;/*  0:Reject AP's Add BA req, 1:Accept AP's
 static int rtw_antdiv_cfg = 2; /*  0:OFF , 1:ON, 2:decide by Efuse config */
 static int rtw_antdiv_type; /* 0:decide by efuse  1: for 88EE, 1Tx and 1RxCG are diversity.(2 Ant with SPDT), 2:  for 88EE, 1Tx and 2Rx are diversity.(2 Ant, Tx and RxCG are both on aux port, RxCS is on main port), 3: for 88EE, 1Tx and 1RxCG are fixed.(1Ant, Tx and RxCG are both on aux port) */
 
-//static int rtw_enusbss;/* 0:disable, 1:enable */
-static int rtw_enusbss=0;/* 0:disable, 1:enable */
+static int rtw_enusbss;/* 0:disable, 1:enable */
+//static int rtw_enusbss=0;/* 0:disable, 1:enable */
 
 static int rtw_hwpdn_mode = 2;/* 0:disable, 1:enable, 2: by EFUSE config */
 
