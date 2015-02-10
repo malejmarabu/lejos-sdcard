@@ -6,8 +6,8 @@
 # get our network address
 log "Start network"
 LJBIN=${LEJOS_HOME}/bin
-ifup usb0
-ifup usb1
+ifconfig usb0 up 2> /dev/null
+ifconfig usb1 up 2> /dev/null
 #brctl show > /log
 #ifconfig >> /log
 #cat /var/run/ifstate >> /log

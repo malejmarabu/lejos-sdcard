@@ -16,11 +16,11 @@ writeDHCPConf()
   if [ $5 != "0.0.0.0" ]; then
     echo opt router $5 >> ${LJBIN}/udhcpd.conf
   fi
-  if [ -n "$6" ]; then
+  if [ $6 != "0.0.0.0" ]; then
     echo opt dns $6 >> ${LJBIN}/udhcpd.conf
-    if [ -n "$7" ]; then
-      echo opt domain $7 >> ${LJBIN}/udhcpd.conf
-    fi
+  fi
+  if [ -n "$7" ]; then
+    echo opt domain $7 >> ${LJBIN}/udhcpd.conf
   fi
   echo pidfile /var/run/pandhcp.pid >> ${LJBIN}/udhcpd.conf
 }
