@@ -77,7 +77,7 @@ runDHCP()
 {
   log "Request address"
   ifconfig br0 0.0.0.0
-  udhcpc --background --retries=4 --timeout=2 -i br0 -h ${hostname} --pidfile /var/run/pandhcp.pid > /dev/null
+  udhcpc --background --retries=4 --timeout=2 -i br0 -h ${hostname} --pidfile /var/run/pandhcp.pid > /dev/null &
   if [ $persist = "Y" ]; then
     return
   fi
