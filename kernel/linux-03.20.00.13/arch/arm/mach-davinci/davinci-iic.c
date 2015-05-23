@@ -95,30 +95,7 @@ static DEFINE_SPINLOCK(IicLock);
  *
  *  \verbatim
  */
-
-INPIN     IicPortPin[][IIC_PORT_PINS] =
-  {
-    { // Input port 1
-      { GP8_11 , NULL, 0 }, // Buffer disable
-      { GP0_2  , NULL, 0 }, // Pin 5  - Digital input   // CLOCK
-      { GP0_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
-    },
-    { // Input port 2
-      { GP8_14 , NULL, 0 }, // Buffer disable
-      { GP0_14 , NULL, 0 }, // Pin 5  - Digital input   // CLOCK
-      { GP0_13 , NULL, 0 }, // Pin 6  - Digital output  // DATA
-    },
-    { // Input port 3
-      { GP7_9  , NULL, 0 }, // Buffer disable
-      { GP0_12 , NULL, 0 }, // Pin 5  - Digital input   // CLOCK
-      { GP1_14 , NULL, 0 }, // Pin 6  - Digital output  // DATA
-    },
-    { // Input port 4
-      { GP7_10 , NULL, 0 }, // Buffer disable
-      { GP1_13 , NULL, 0 }, // Pin 5  - Digital input   // CLOCK
-      { GP1_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
-    },
-  };
+INPIN IicPortPin[4][IIC_PORT_PINS];
 
 /*  \endverbatim
  *  \n
@@ -171,7 +148,6 @@ static void sound_fiq_handler(void *data)
     // no need for more ints until we have more data
     sound_disable();
   }
-  CLEAREvent();
 }
 
 
@@ -220,12 +196,21 @@ static void iic_build_active(void)
 static u8 iic_fiq_handler(struct IIC_data_package *iic)
 {
     if (iic->clock_state)
-      PINHigh(iic->port,IIC_PORT_CLOCK)
+    {
+      PINHigh(iic->port,IIC_PORT_BUFFER);
+    }
     else
-      PINLow(iic->port,IIC_PORT_CLOCK);
+    {
+      PINLow(iic->port,IIC_PORT_BUFFER);
+    }
     switch (iic->transfer_state) {
       case TRANSFER_START  : // Make sure to SYNC into Timer settings 
 	                     // to ensure first bit time having full length 
+                             // ensure lines are floating
+                             PINInput(iic->port,IIC_PORT_DATA);
+                             PINInput(iic->port,IIC_PORT_CLOCK);
+                             // enable control of the clock line
+                             PINLow(iic->port, IIC_PORT_BUFFER_CTRL);
                              iic->transfer_state = TRANSFER_START2;
                              iic->read_start_send = (iic->write_length && iic->read_length);
 	                     break;
@@ -354,7 +339,9 @@ static u8 iic_fiq_handler(struct IIC_data_package *iic)
                              break;
 
       case TRANSFER_STOP4 :  if (iic->wait_cycles-- <= 0)
+                             {
 			       iic->transfer_state = TRANSFER_IDLE;
+                             }
                              break;
 
       case TRANSFER_RESTART  :  
@@ -385,6 +372,7 @@ static u8 iic_fiq_handler(struct IIC_data_package *iic)
                              break;
 
       case TRANSFER_IDLE:
+                             PINHigh(iic->port, IIC_PORT_BUFFER_CTRL);
                              iic->active = false;
                              return false;
       default             :  break;
@@ -399,28 +387,11 @@ int fiq_set_time(int time);
 void iic_fiq_start_transfer(unsigned int port, unsigned int time)
 {
   struct IIC_data_package *iic = &IicCtrl.data_package[port];
-  if (time < 50)
-  {
-      int busy;
-      do
-      {
-        spin_lock(&IicLock);
-        ActiveIic = IicNone;
-        busy = iic_fiq_handler(iic);
-        ActiveIic = CurrentIic;
-        spin_unlock(&IicLock);
-        udelay(time);
-      } while(busy);
-      iic_build_active();
-  }
-  else
-  {
-    iic->active = true;
-    iic_build_active();
-    while (iic->active)
-      usleep_range(1000, 2000);
-    iic_build_active();
-  }
+  iic->active = true;
+  iic_build_active();
+  while (iic->active)
+    usleep_range(1000, 2000);
+  iic_build_active();
 }
 
 static void flush(void)
@@ -530,9 +501,12 @@ void davinci_fiq_handler(void)
       iic_fiq_handler(*iic);
   }
     
-  if ((SoundCtrl.eHRPWM0 != NULL) && CHECKEvent())
+if (SoundCtrl.eHRPWM0 != NULL)
+  if (CHECKEvent())
   {
-    sound_fiq_handler(NULL);
+    if (SoundCtrl.eHRPWM0 != NULL)
+      sound_fiq_handler(NULL);
+    CLEAREvent();
   }
   // Indicate to interrupt controller that fiq has been handled
   cp_intc_ack_irq(cause);

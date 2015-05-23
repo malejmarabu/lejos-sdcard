@@ -1796,14 +1796,23 @@ static ssize_t Device1Read(struct file *File, char *Buffer, size_t Count,
 #define     SHM_LENGTH    (sizeof(AnalogDefault))
 #define     NPAGES        ((SHM_LENGTH + PAGE_SIZE - 1) / PAGE_SIZE)
 static void *kmalloc_ptr;
+static dma_addr_t dma_hdl;
 
 static int Device1Mmap(struct file *filp, struct vm_area_struct *vma)
 {
   int ret;
 
-  ret = remap_pfn_range(vma, vma->vm_start,
-      virt_to_phys((void*) ((unsigned long) pAnalog)) >> PAGE_SHIFT,
-      vma->vm_end - vma->vm_start, PAGE_SHARED);
+  //ret = remap_pfn_range(vma, vma->vm_start,
+    //  virt_to_phys((void*) ((unsigned long) pAnalog)) >> PAGE_SHIFT,
+      //vma->vm_end - vma->vm_start, PAGE_SHARED);
+  unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
+
+  offset += __pa(dma_hdl);
+
+  vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+
+  ret = remap_pfn_range(vma, vma->vm_start, offset >> PAGE_SHIFT,
+      vma->vm_end - vma->vm_start, vma->vm_page_prot);
 
   if (ret != 0)
   {
@@ -1851,7 +1860,10 @@ static int Device1Init(void)
     SpiUpdate(0x400F);
 
     // allocate kernel shared memory for analog values (pAnalog)
-    if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_KERNEL)) != NULL)
+    kmalloc_ptr = dma_alloc_coherent(NULL, (NPAGES + 2) * PAGE_SIZE, &dma_hdl,
+        GFP_KERNEL | GFP_DMA);
+//    if ((kmalloc_ptr = kmalloc((NPAGES + 2) * PAGE_SIZE, GFP_KERNEL)) != NULL)
+    if (kmalloc_ptr != NULL)
     {
       pTmp = (UWORD*) ((((unsigned long) kmalloc_ptr) + PAGE_SIZE - 1)
           & PAGE_MASK);
@@ -1941,7 +1953,8 @@ static void Device1Exit(void)
     printk("  %s memory page %d unmapped\n",DEVICE1_NAME,i);
 #endif
   }
-  kfree(kmalloc_ptr);
+  dma_free_coherent(NULL, (NPAGES + 2) * PAGE_SIZE, kmalloc_ptr, dma_hdl);
+  //kfree(kmalloc_ptr);
 
   misc_deregister(&Device1);
 #ifdef DEBUG

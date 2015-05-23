@@ -654,6 +654,9 @@ static SLONG STOP_LIMIT = INT_TO_FIX(1) / 2;
 
 static SLONG F_SMOOTH1 = INT_TO_FIX(375) / 1000;
 static SLONG F_SMOOTH2 = INT_TO_FIX(625) / 1000;
+static SLONG F_SMOOTH1S = INT_TO_FIX(50) / 1000;
+static SLONG F_SMOOTH2S = INT_TO_FIX(950) / 1000;
+static SLONG F_SMOOTHMAX = INT_TO_FIX(1000) / 1000;
 static SLONG S_SMOOTH1 = INT_TO_FIX(750) / 1000;
 static SLONG S_SMOOTH2 = INT_TO_FIX(250) / 1000;
 
@@ -808,14 +811,13 @@ static void endMove(MOTOR *pm, UBYTE stalled)
  * @param error
  */
 static void calcPower(MOTOR *pm, SLONG error, SLONG P, SLONG I, SLONG D,
-    SLONG offset)
+    SLONG offset, SLONG fs)
 {
   // use smoothing to reduce the noise in frequent tacho count readings
   // New values
   SLONG newPower, power;
-  pm->err1 = FixMult(pm->err1, F_SMOOTH1) + FixMult(error, F_SMOOTH2); // fast smoothing
+  pm->err1 = FixMult(pm->err1, fs) + FixMult(error, (F_SMOOTHMAX - fs)); // fast smoothing
   pm->err2 = FixMult(pm->err2, S_SMOOTH1) + FixMult(error, S_SMOOTH2); // slow smoothing
-
   newPower = pm->basePower + FixMult(P, pm->err1)
       + FixMult(D, (pm->err1 - pm->err2));
   pm->basePower = pm->basePower + FixMult(I, (newPower - pm->basePower));
@@ -823,6 +825,7 @@ static void calcPower(MOTOR *pm, SLONG error, SLONG P, SLONG I, SLONG D,
     pm->basePower = MAX_POWER;
   else if (pm->basePower < -MAX_POWER)
     pm->basePower = -MAX_POWER;
+  //newPower += (pm->curVelocity*(SLONG)100)/(SLONG)900 + 2*256;
   power = (newPower > MAX_POWER ? MAX_POWER :
            newPower < -MAX_POWER ? -MAX_POWER : newPower);
   power = FixRound(power * (SLONG) SPEED_PWMCNT_REL);
@@ -951,7 +954,7 @@ void regulateMotor2(MOTOR *pm)
       pm->stallCnt /= 2;
     }
     //printk("rm 5");
-    calcPower(pm, error, pm->moveP, pm->moveI, pm->moveD, pm->offset);
+    calcPower(pm, error, pm->moveP, pm->moveI, pm->moveD, pm->offset, (FixAbs(pm->curVelocity) > INT_TO_FIX(100) ? F_SMOOTH1 : F_SMOOTH1S));
 
   }
   else if (pm->curHold)
@@ -967,7 +970,7 @@ void regulateMotor2(MOTOR *pm)
       error = 0;
     //printk("hold err %d\n", error);
     //printk("rm 9");
-    calcPower(pm, error, pm->holdP, pm->holdI, pm->holdD, pm->offset);
+    calcPower(pm, error, pm->holdP, pm->holdI, pm->holdD, pm->offset, F_SMOOTH1);
     //printk("rm 10");
   }
   else

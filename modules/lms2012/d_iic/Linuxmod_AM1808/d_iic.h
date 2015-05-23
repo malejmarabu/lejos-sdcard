@@ -65,6 +65,7 @@ struct IIC_control_t {
 enum      IicPortPins
 {
   IIC_PORT_BUFFER_CTRL,
+  IIC_PORT_BUFFER,
   IIC_PORT_CLOCK,
   IIC_PORT_DATA,
   IIC_PORT_PINS,
