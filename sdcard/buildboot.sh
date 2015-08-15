@@ -9,6 +9,8 @@ sudo tar -C "$basefs"/ -jxf external/lmsfs.tar.bz2
 sudo chown root basefs
 # delete lego files
 sudo rm -r "$basefs"/home/root/lms2012
+sudo rm "$basefs"/home/root/.ash_history
+sudo rm "$basefs"/etc/def_sett.tgz
 # add parted and required packages
 sudo dpkg-deb -x external/parted* $basefs
 sudo dpkg-deb -x external/libparted* $basefs
