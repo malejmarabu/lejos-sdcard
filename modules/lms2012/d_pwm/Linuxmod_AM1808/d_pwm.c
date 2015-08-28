@@ -199,6 +199,7 @@ typedef   struct
   MOTORSHARED *shared;
   SLONG   IrqTacho;
   SLONG   TachoCnt;
+  SLONG   TachoState;
   SLONG   TimeCnt;
   SLONG   TimeInc;
   SLONG   OldTachoCnt;
@@ -310,11 +311,17 @@ enum      OutputPortPins
   OUTPUT_PORT_PINS
 };
 
-
+//#define RES720
 #define   IRQA_PINNO                  ((pOutputPortPin[Hw])[(0 * OUTPUT_PORT_PINS) + INT].Pin)
 #define   IRQB_PINNO                  ((pOutputPortPin[Hw])[(1 * OUTPUT_PORT_PINS) + INT].Pin)
 #define   IRQC_PINNO                  ((pOutputPortPin[Hw])[(2 * OUTPUT_PORT_PINS) + INT].Pin)
 #define   IRQD_PINNO                  ((pOutputPortPin[Hw])[(3 * OUTPUT_PORT_PINS) + INT].Pin)
+#ifdef RES720
+#define   IRQA2_PINNO                  ((pOutputPortPin[Hw])[(0 * OUTPUT_PORT_PINS) + DIR].Pin)
+#define   IRQB2_PINNO                  ((pOutputPortPin[Hw])[(1 * OUTPUT_PORT_PINS) + DIR].Pin)
+#define   IRQC2_PINNO                  ((pOutputPortPin[Hw])[(2 * OUTPUT_PORT_PINS) + DIR].Pin)
+#define   IRQD2_PINNO                  ((pOutputPortPin[Hw])[(3 * OUTPUT_PORT_PINS) + DIR].Pin)
+#endif
 
 
 /* EP2 hardware have sanyo motor driver */
@@ -623,33 +630,35 @@ static ktime_t Device1Time;
 
 #define FIX_SCALE 256
 
-static SLONG intToFix(SLONG i)
+static SLONG inline intToFix(SLONG i)
 {
   return i * FIX_SCALE;
 }
 
-static SLONG FixMult(SLONG a, SLONG b)
+static SLONG inline FixMult(SLONG a, SLONG b)
 {
   return (a * b) / FIX_SCALE;
 }
 
-static SLONG FixDiv(SLONG a, SLONG b)
+static SLONG inline FixDiv(SLONG a, SLONG b)
 {
   return (a * FIX_SCALE) / b;
 }
 
-static SLONG FixRound(SLONG a)
+static SLONG inline FixRound(SLONG a)
 {
   return (
       a >= 0 ?
           (a + (FIX_SCALE / 2)) / FIX_SCALE : (a - (FIX_SCALE / 2)) / FIX_SCALE);
 }
 
-static SLONG FixAbs(SLONG i)
+static SLONG inline FixAbs(SLONG i)
 {
   return (i > 0 ? i : -i);
 }
-#define INT_TO_FIX(i) (i*FIX_SCALE)
+
+#define INT_TO_FIX(i) ((i)*FIX_SCALE)
+
 static SLONG STOP_LIMIT = INT_TO_FIX(1) / 2;
 
 static SLONG F_SMOOTH1 = INT_TO_FIX(375) / 1000;
@@ -825,7 +834,6 @@ static void calcPower(MOTOR *pm, SLONG error, SLONG P, SLONG I, SLONG D,
     pm->basePower = MAX_POWER;
   else if (pm->basePower < -MAX_POWER)
     pm->basePower = -MAX_POWER;
-  //newPower += (pm->curVelocity*(SLONG)100)/(SLONG)900 + 2*256;
   power = (newPower > MAX_POWER ? MAX_POWER :
            newPower < -MAX_POWER ? -MAX_POWER : newPower);
   power = FixRound(power * (SLONG) SPEED_PWMCNT_REL);
@@ -884,7 +892,12 @@ void regulateMotor2(MOTOR *pm)
   int error;
   long long elapsed = pm->TimeCnt - pm->baseTime;
   //printk("rm 1");
-  pm->tachoCnt = intToFix(pm->TachoCnt - pm->baseCnt);
+  //pm->tachoCnt = intToFix(pm->TachoCnt - pm->baseCnt);
+#ifdef RES720
+  pm->tachoCnt = INT_TO_FIX(pm->TachoCnt - pm->baseCnt*2)/2;
+#else
+  pm->tachoCnt = INT_TO_FIX(pm->TachoCnt - pm->baseCnt);
+#endif
   if (pm->moving)
   {
     if (elapsed <= pm->mT1)
@@ -982,7 +995,6 @@ void regulateMotor2(MOTOR *pm)
   }
 }
 
-int locked[4];
 /*! \page PwmModule
  *
  *  <hr size="1"/>
@@ -1035,7 +1047,12 @@ static enum hrtimer_restart Device1TimerInterrupt1(struct hrtimer *pTimer)
     pMotor[No].time = Motor[No].TimeCnt;
     pMotor[No].curCnt = Motor[No].curCnt;
     pMotor[No].curVelocity = Motor[No].curVelocity;
+#ifdef RES720
+    //pMotor[No].tachoCnt = (Motor[No].TachoCnt + 1)/2;
+    pMotor[No].tachoCnt = (Motor[No].TachoCnt)/2;
+#else
     pMotor[No].tachoCnt = Motor[No].TachoCnt;
+#endif
     pMotor[No].time2 = Motor[No].TimeCnt;
   }
   return (HRTIMER_RESTART);
@@ -1369,6 +1386,12 @@ static int Device1Init(void)
     SetGpioRisingIrq(IRQB_PINNO, IntB);
     SetGpioRisingIrq(IRQC_PINNO, IntC);
     SetGpioRisingIrq(IRQD_PINNO, IntD);
+#ifdef RES720
+    SetGpioRisingIrq(IRQA2_PINNO, IntA);
+    SetGpioRisingIrq(IRQB2_PINNO, IntB);
+    SetGpioRisingIrq(IRQC2_PINNO, IntC);
+    SetGpioRisingIrq(IRQD2_PINNO, IntD);
+#endif
   }
   return (Result);
 }
@@ -1486,6 +1509,39 @@ void SetGpioRisingIrq(UBYTE PinNo, irqreturn_t (*IntFuncPtr)(int, void *))
 #endif
 }
 
+
+#ifdef RES720
+/*
+ * This table provides full quad decode giving 720 counts per rotation
+*/
+static const int quad_lookup[4][4] =
+  {{0, 1, -1, 0},
+  {-1, 0, 0, 1},
+  {1, 0, 0, -1},
+  {0, -1, 1, 0}};
+#else
+/*
+ * This version provides half decode giving 360 counts per rotation
+ */
+static const int quad_lookup[4][4] =
+  {{0, 1, 0, -1},
+  {-1, 0, 1, 0},
+  {0, 1, 0, -1},
+  {-1, 0, 1, 0}};
+#endif
+
+void
+inline
+MotorQuadDecode(MOTOR *m, SLONG value)
+{
+  if (value != m->TachoState)
+  {
+    m->IrqTacho -= quad_lookup[m->TachoState][value];
+    m->TachoState = value;
+  }
+}
+
+
 /*! \page PwmModule
  *
  *  <hr size="1"/>
@@ -1508,151 +1564,32 @@ void SetGpioRisingIrq(UBYTE PinNo, irqreturn_t (*IntFuncPtr)(int, void *))
  */
 static irqreturn_t IntA(int irq, void * dev)
 {
-  ULONG IntAState;
-  ULONG DirAState;
-  ULONG Timer;
-
-  // Sample all necessary items as fast as possible
-  IntAState = READIntA;
-  DirAState = READDirA;
-  Timer = FREERunning24bittimer;
-
-  if (IntAState)
-  {
-    if (DirAState)
-    {
-      (Motor[0].IrqTacho)++;
-    }
-    else
-    {
-      (Motor[0].IrqTacho)--;
-    }
-  }
-  else
-  {
-    if (DirAState)
-    {
-      (Motor[0].IrqTacho)--;
-    }
-    else
-    {
-      (Motor[0].IrqTacho)++;
-    }
-  }
-
+  SLONG pins = (READIntA ? 1 : 0) | (READDirA ? 2 : 0);
+  MotorQuadDecode(&Motor[0], pins);
   return IRQ_HANDLED;
 }
 
 static irqreturn_t IntB(int irq, void * dev)
 {
-  ULONG volatile IntBState;
-  ULONG volatile DirBState;
-  ULONG volatile Timer;
-
-  // Sample all necessary items as fast as possible
-  IntBState = READIntB;
-  DirBState = READDirB;
-  Timer = FREERunning24bittimer;
-
-  if (IntBState)
-  {
-    if (DirBState)
-    {
-      (Motor[1].IrqTacho)++;
-    }
-    else
-    {
-      (Motor[1].IrqTacho)--;
-    }
-  }
-  else
-  {
-    if (DirBState)
-    {
-      (Motor[1].IrqTacho)--;
-    }
-    else
-    {
-      (Motor[1].IrqTacho)++;
-    }
-  }
-
+  SLONG pins = (READIntB ? 1 : 0) | (READDirC ? 2 : 0);
+  MotorQuadDecode(&Motor[1], pins);
   return IRQ_HANDLED;
 }
 
 static irqreturn_t IntC(int irq, void * dev)
 {
-  ULONG IntCState;
-  ULONG DirCState;
-  ULONG Timer;
-
-  // Sample all necessary items as fast as possible
-  IntCState = READIntC;
-  DirCState = READDirC;
-  Timer = FREERunning24bittimer;
-
-  if (IntCState)
-  {
-    if (DirCState)
-    {
-      (Motor[2].IrqTacho)++;
-    }
-    else
-    {
-      (Motor[2].IrqTacho)--;
-    }
-  }
-  else
-  {
-    if (DirCState)
-    {
-      (Motor[2].IrqTacho)--;
-    }
-    else
-    {
-      (Motor[2].IrqTacho)++;
-    }
-  }
-
+  SLONG pins = (READIntC ? 1 : 0) | (READDirC ? 2 : 0);
+  MotorQuadDecode(&Motor[2], pins);
   return IRQ_HANDLED;
 }
 
 static irqreturn_t IntD(int irq, void * dev)
 {
-  ULONG IntDState;
-  ULONG DirDState;
-  ULONG Timer;
-
-  // Sample all necessary items as fast as possible
-  IntDState = READIntD;
-  DirDState = READDirD;
-  Timer = FREERunning24bittimer;
-
-  if (IntDState)
-  {
-    if (DirDState)
-    {
-      (Motor[3].IrqTacho)++;
-    }
-    else
-    {
-      (Motor[3].IrqTacho)--;
-    }
-  }
-  else
-  {
-    if (DirDState)
-    {
-      (Motor[3].IrqTacho)--;
-    }
-    else
-    {
-      (Motor[3].IrqTacho)++;
-    }
-  }
-
+  SLONG pins = (READIntD ? 1 : 0) | (READDirD ? 2 : 0);
+  MotorQuadDecode(&Motor[3], pins);
   return IRQ_HANDLED;
 }
+
 
 /*! \page PWMModule
  *
@@ -1794,9 +1731,6 @@ static void Device2Exit(void)
 #ifdef DEBUG
   printk("  %s device unregistered\n",DEVICE2_NAME);
 #endif
-  for (i = 0; i < 4; i++)
-    printk("lock %d cnt %d\n", i, locked[i]);
-
 }
 
 
@@ -1904,6 +1838,12 @@ static void ModuleExit(void)
   free_irq(gpio_to_irq(IRQB_PINNO), NULL);
   free_irq(gpio_to_irq(IRQC_PINNO), NULL);
   free_irq(gpio_to_irq(IRQD_PINNO), NULL);
+#ifdef RES720
+  free_irq(gpio_to_irq(IRQA2_PINNO), NULL);
+  free_irq(gpio_to_irq(IRQB2_PINNO), NULL);
+  free_irq(gpio_to_irq(IRQC2_PINNO), NULL);
+  free_irq(gpio_to_irq(IRQD2_PINNO), NULL);
+#endif
 
   Device1Exit();
   Device2Exit();
