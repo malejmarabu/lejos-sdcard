@@ -10,17 +10,17 @@ extern "C" {
 /*
  * Class:     lejos_internal_ev3_EV3Video
  * Method:    setup
- * Signature: ()V
+ * Signature: ()I
  */
-JNIEXPORT void JNICALL Java_lejos_internal_ev3_EV3Video_setup
+JNIEXPORT jint JNICALL Java_lejos_internal_ev3_EV3Video_setup
   (JNIEnv *, jobject);
 
 /*
  * Class:     lejos_internal_ev3_EV3Video
  * Method:    grab
- * Signature: ([B)V
+ * Signature: ([B)I
  */
-JNIEXPORT void JNICALL Java_lejos_internal_ev3_EV3Video_grab
+JNIEXPORT jint JNICALL Java_lejos_internal_ev3_EV3Video_grab
   (JNIEnv *, jobject, jbyteArray);
 
 /*

@@ -26,7 +26,6 @@
  #define DEVICE "/dev/video0"  
  #define EXCEPTION_BUFFER_SIZE 200  
  #define MAX_TIMEOUTS 2  
- #define FORMAT V4L2_PIX_FMT_YUYV  
    
  #define CLEAR(x) memset(&(x), 0, sizeof(x))  
    
@@ -87,7 +86,7 @@
   return -1;  
  }  
    
- jboolean init_device(JNIEnv * env, jobject obj) {  
+ int init_device(JNIEnv * env, jobject obj) {  
   struct v4l2_capability cap;  
   struct v4l2_cropcap cropcap;  
   struct v4l2_crop crop;  
@@ -140,8 +139,11 @@
   jclass cls = (*env)->GetObjectClass(env, obj); 
   jfieldID width_id = (*env)->GetFieldID(env, cls, "width", "I");  
   jfieldID height_id = (*env)->GetFieldID(env, cls, "height", "I");  
+  jfieldID format_id = (*env)->GetFieldID(env, cls, "format", "I");  
+  jfieldID field_id = (*env)->GetFieldID(env, cls, "field", "I");  
+  jfieldID fps_id = (*env)->GetFieldID(env, cls, "fps", "I");  
    
-  if (NULL == width_id || NULL == height_id) {  
+  if (NULL == width_id || NULL == height_id || NULL == format_id || NULL == field_id || NULL == fps_id) {  
    sprintf(exceptionBuffer, "width or height not present in Webcam.java");   
    return error_exit(env);  
   }  
@@ -151,16 +153,29 @@
   fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;  
   fmt.fmt.pix.width    = (*env)->GetIntField(env, obj, width_id);  
   fmt.fmt.pix.height   = (*env)->GetIntField(env, obj, height_id);  
-  fmt.fmt.pix.pixelformat = FORMAT;  
-  fmt.fmt.pix.field    = V4L2_FIELD_INTERLACED;  
-   
+  fmt.fmt.pix.pixelformat = (*env)->GetIntField(env, obj, format_id);  
+  fmt.fmt.pix.field    = (*env)->GetIntField(env, obj, field_id);  
   if (-1 == xioctl(fd, VIDIOC_S_FMT, &fmt)) {  
    return errno_exit(env, "VIDIOC_S_FMT");  
   }  
    
   (*env)->SetIntField(env, obj, width_id, fmt.fmt.pix.width);  
   (*env)->SetIntField(env, obj, height_id, fmt.fmt.pix.height);  
-   
+  struct v4l2_streamparm fps;
+  CLEAR(fps);
+  fps.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+  fps.parm.capture.timeperframe.numerator = 1;
+  fps.parm.capture.timeperframe.denominator = (*env)->GetIntField(env, obj, fps_id);
+  if (fps.parm.capture.timeperframe.denominator != 0)
+    if (ioctl(fd, VIDIOC_S_PARM, &fps) < 0)
+      fprintf(stderr, "Couldn't set v4l fps!\n");
+
+	if (ioctl(fd, VIDIOC_G_PARM, &fps) < 0) {
+		printf("Couldn't query v4l fps!\n");
+		return -1;
+	}
+
+
   /* Buggy driver paranoia. */  
   min = fmt.fmt.pix.width * 2;  
   if (fmt.fmt.pix.bytesperline < min)  
@@ -207,7 +222,6 @@
    
    if (-1 == xioctl(fd, VIDIOC_QUERYBUF, &buf))  
     return errno_exit(env, "VIDIOC_QUERYBUF");  
-   
    buffers[n_buffers].length = buf.length;  
    buffers[n_buffers].start =  
     mmap(NULL /* start anywhere */,  
@@ -220,7 +234,7 @@
     return errno_exit(env, "mmap");  
    }  
   }   
-  return -1;  
+  return buffers[0].length;  
  }  
    
  jboolean start_capturing(JNIEnv *env) {  
@@ -247,12 +261,15 @@
   return -1;  
  }  
    
- JNIEXPORT void JNICALL Java_lejos_internal_ev3_EV3Video_setup(JNIEnv *env, jobject obj) {  
+ JNIEXPORT jint JNICALL Java_lejos_internal_ev3_EV3Video_setup(JNIEnv *env, jobject obj) {  
   if (open_device(env)) {  
-   if (init_device(env, obj)) {  
+   int ret = init_device(env, obj);
+   if (ret > 0) {  
     start_capturing(env);  
+    return ret;
    }  
-  }  
+  }
+  return -1;  
  }  
    
  void process_image(const void *p, int size, JNIEnv * env, 
@@ -260,7 +277,7 @@
   (*env)->SetByteArrayRegion(env, img, 0, size, (jbyte*)p);  
  }  
    
- jboolean read_frame(JNIEnv* env, jbyteArray img) {  
+ int read_frame(JNIEnv* env, jbyteArray img) {  
   struct v4l2_buffer buf;  
   CLEAR(buf);  
    
@@ -290,12 +307,13 @@
    return errno_exit(env, "VIDIOC_QBUF");  
   }  
    
-  return -1;  
+  return buf.bytesused;  
  }  
    
- JNIEXPORT void JNICALL Java_lejos_internal_ev3_EV3Video_grab(JNIEnv * env, jobject obj, 
+ JNIEXPORT jint JNICALL Java_lejos_internal_ev3_EV3Video_grab(JNIEnv * env, jobject obj, 
                                          jbyteArray img) {  
   int timeouts = 0;  
+  int len = 0;
   for (;;) {  
    fd_set fds;  
    struct timeval tv;  
@@ -315,7 +333,7 @@
      continue;  
     else {  
      errno_exit(env, "select");  
-     return;  
+     return 0;  
     }  
    }  
    
@@ -328,14 +346,16 @@
     if (timeouts > MAX_TIMEOUTS) {  
      sprintf(exceptionBuffer, "select timeout\n");  
      error_exit(env);  
-     return;  
+     return 0;  
     }  
    }  
    
-   if (read_frame(env, img))  
+   len = read_frame(env, img);  
+   if (len > 0)  
     break;  
    /* EAGAIN - continue select loop. */  
-  }   
+  }
+  return len;   
  }  
    
  void stop_capturing(JNIEnv *env) {  
