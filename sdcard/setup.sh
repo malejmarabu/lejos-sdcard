@@ -29,7 +29,8 @@ cp ../modules/net/bin/* $img/netmods
 mkdir $img/mod
 cp ../modules/lms2012/bin/* $img/mod
 mkdir $img/lib
-cp ../native/bin/*.so $img/lib
+cp -P ../native/bin/*.so* $img/lib
+cp ../native/bin/*.jar $img
 cp external/wpa_supplicant $img/$LJHOME/bin
 dpkg-deb -x external/libjna* $img/libjna
 dpkg-deb -x external/libffi* $img/libjna
@@ -37,7 +38,7 @@ dpkg-deb -x external/firmware-brcm80211* $img/firmware
 dpkg-deb -x external/firmware-libertas* $img/firmware
 dpkg-deb -x external/firmware-ralink* $img/firmware
 dpkg-deb -x external/firmware-realtek* $img/firmware
-cp external/TIInit_6.6.15.bts $img/firmware
+cp external/TIInit_6.6.15.bts $img/firmware/lib/firmware
 cp ../modules/net/rtl8188eu*/rtl8188eufw.bin $img/firmware/lib/firmware/rtlwifi/
 cd $img/lejosfs
 dpkg-deb --fsys-tarfile ../../external/bridge-utils* | tar x ./usr/sbin/brctl
