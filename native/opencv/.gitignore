@@ -75,3 +75,6 @@ GTAGS
 
 # TI specific generated files
 drivers/serial/omapl_pru/pru
+
+#opencv build dir
+build/
