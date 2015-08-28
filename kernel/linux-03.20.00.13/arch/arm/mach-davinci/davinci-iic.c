@@ -501,13 +501,12 @@ void davinci_fiq_handler(void)
       iic_fiq_handler(*iic);
   }
     
-if (SoundCtrl.eHRPWM0 != NULL)
-  if (CHECKEvent())
-  {
-    if (SoundCtrl.eHRPWM0 != NULL)
+  if (SoundCtrl.eHRPWM0 != NULL)
+    if (CHECKEvent())
+    {
       sound_fiq_handler(NULL);
-    CLEAREvent();
-  }
+      CLEAREvent();
+    }
   // Indicate to interrupt controller that fiq has been handled
   cp_intc_ack_irq(cause);
 }
