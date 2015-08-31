@@ -1571,7 +1571,7 @@ static irqreturn_t IntA(int irq, void * dev)
 
 static irqreturn_t IntB(int irq, void * dev)
 {
-  SLONG pins = (READIntB ? 1 : 0) | (READDirC ? 2 : 0);
+  SLONG pins = (READIntB ? 1 : 0) | (READDirB ? 2 : 0);
   MotorQuadDecode(&Motor[1], pins);
   return IRQ_HANDLED;
 }
