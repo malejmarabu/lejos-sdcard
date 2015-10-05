@@ -298,6 +298,21 @@ enum PALETTE_TYPE {
   PALETTE_RGB24
 };
 
+static unsigned long paletteToColorspace[] = {
+  0,
+  V4L2_PIX_FMT_BGR24,
+  V4L2_PIX_FMT_YVU420,
+  V4L2_PIX_FMT_YUV411P,
+  V4L2_PIX_FMT_YUYV,
+  V4L2_PIX_FMT_UYVY,
+  V4L2_PIX_FMT_SBGGR8,
+  V4L2_PIX_FMT_SN9C10X,
+  V4L2_PIX_FMT_MJPEG,
+  V4L2_PIX_FMT_SGBRG,
+  V4L2_PIX_FMT_RGB24,
+  0 
+};
+  
 typedef struct CvCaptureCAM_V4L
 {
     int deviceHandle;
@@ -363,6 +378,17 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h);
 static int numCameras = 0;
 static int indexList = 0;
 
+static int prefWidth = 0;
+static int prefHeight = 0;
+static int prefPalette = 0;
+
+static int colorspaceToPalette(unsigned long colorspace)
+{
+    for(int i = 1; paletteToColorspace[i] != 0; i++)
+        if (paletteToColorspace[i] == colorspace) return i;
+    return 0;
+}
+
 /* Simple test program: Find number of Video Sources available.
    Start from 0 and go to MAX_CAMERAS while checking for the device with that name.
    If it fails on the first attempt of /dev/video0, then check if /dev/video is valid.
@@ -423,12 +449,11 @@ static int try_palette_v4l2(CvCaptureCAM_V4L* capture, unsigned long colorspace)
   capture->form.type                = V4L2_BUF_TYPE_VIDEO_CAPTURE;
   capture->form.fmt.pix.pixelformat = colorspace;
   capture->form.fmt.pix.field       = V4L2_FIELD_ANY;
-  capture->form.fmt.pix.width = DEFAULT_V4L_WIDTH;
-  capture->form.fmt.pix.height = DEFAULT_V4L_HEIGHT;
+  capture->form.fmt.pix.width = (prefWidth != 0 ? prefWidth : DEFAULT_V4L_WIDTH);
+  capture->form.fmt.pix.height = (prefHeight != 0 ? prefHeight : DEFAULT_V4L_HEIGHT);
 
   if (-1 == ioctl (capture->deviceHandle, VIDIOC_S_FMT, &capture->form))
       return -1;
-
 
   if (colorspace != capture->form.fmt.pix.pixelformat)
     return -1;
@@ -543,6 +568,12 @@ static int try_init_v4l2(CvCaptureCAM_V4L* capture, char *deviceName)
 
 static int autosetup_capture_mode_v4l2(CvCaptureCAM_V4L* capture)
 {
+  
+  if (prefPalette != 0 && try_palette_v4l2(capture, paletteToColorspace[prefPalette]) == 0)
+  {
+    capture->palette = (PALETTE_TYPE)prefPalette;
+  }
+  else
   if (try_palette_v4l2(capture, V4L2_PIX_FMT_BGR24) == 0)
   {
     capture->palette = PALETTE_BGR24;
@@ -876,7 +907,7 @@ static int _capture_V4L2 (CvCaptureCAM_V4L *capture, char *deviceName)
    if (autosetup_capture_mode_v4l2(capture) == -1)
        return -1;
 
-   icvSetVideoSize(capture, DEFAULT_V4L_WIDTH, DEFAULT_V4L_HEIGHT);
+   icvSetVideoSize(capture, (prefWidth != 0 ? prefWidth : DEFAULT_V4L_WIDTH), (prefHeight != 0 ? prefHeight : DEFAULT_V4L_HEIGHT));
 
    unsigned int min;
 
@@ -2485,7 +2516,7 @@ static double icvGetPropertyCAM_V4L (CvCaptureCAM_V4L* capture,
 static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
 
 #ifdef HAVE_CAMV4L2
-
+int ret;
   if (V4L2_SUPPORT == 1)
   {
 
@@ -2525,7 +2556,7 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
      * don't test if the set of the size is ok, because some device
      * don't allow changing the size, and we will get the real size
      * later */
-    ioctl (capture->deviceHandle, VIDIOC_S_FMT, &capture->form);
+    ret = ioctl (capture->deviceHandle, VIDIOC_S_FMT, &capture->form);
 
     /* try to set framerate to 30 fps */
     struct v4l2_streamparm setfps;
@@ -2534,7 +2565,6 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
     setfps.parm.capture.timeperframe.numerator = 1;
     setfps.parm.capture.timeperframe.denominator = 30;
     ioctl (capture->deviceHandle, VIDIOC_S_PARM, &setfps);
-
     /* we need to re-initialize some things, like buffers, because the size has
      * changed */
     capture->FirstCapture = 1;
@@ -2775,6 +2805,7 @@ static int icvSetControl (CvCaptureCAM_V4L* capture,
 static int icvSetPropertyCAM_V4L( CvCaptureCAM_V4L* capture,
                                   int property_id, double value ){
     static int width = 0, height = 0;
+    int pal;
     int retval;
 
     /* initialization */
@@ -2785,19 +2816,33 @@ static int icvSetPropertyCAM_V4L( CvCaptureCAM_V4L* capture,
     /* the first one will return an error, though. */
 
     switch (property_id) {
+    case CV_CAP_PROP_FOURCC:
+        pal = colorspaceToPalette(cvRound(value));
+        if (pal > 0)
+        {
+           prefPalette = pal;
+        }
+        break;
+        
     case CV_CAP_PROP_FRAME_WIDTH:
         width = cvRound(value);
+/*
         if(width !=0 && height != 0) {
             retval = icvSetVideoSize( capture, width, height);
             width = height = 0;
         }
+*/
+        prefWidth = width;
         break;
     case CV_CAP_PROP_FRAME_HEIGHT:
         height = cvRound(value);
+/*
         if(width !=0 && height != 0) {
             retval = icvSetVideoSize( capture, width, height);
             width = height = 0;
         }
+*/
+        prefHeight = height;
         break;
     case CV_CAP_PROP_BRIGHTNESS:
     case CV_CAP_PROP_CONTRAST:
