@@ -42,6 +42,7 @@ cp external/TIInit_6.6.15.bts $img/firmware/lib/firmware
 cp ../modules/net/rtl8188eu*/rtl8188eufw.bin $img/firmware/lib/firmware/rtlwifi/
 cd $img/lejosfs
 dpkg-deb --fsys-tarfile ../../external/bridge-utils* | tar x ./usr/sbin/brctl
+dpkg-deb -x ../../external/v4l-utils*.deb .
 cd ../..
 
 cp ${LJGIT}/jna*/jnalib/build/jna.jar $img

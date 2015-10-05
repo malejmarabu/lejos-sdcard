@@ -23,4 +23,5 @@ wget -N -q http://ftp.debian.org/debian/pool/main/l/lvm2/libdevmapper1.02.1_1.02
 wget -N -q http://ftp.debian.org/debian/pool/main/k/klibc/klibc-utils_1.5.20-1+squeeze1_armel.deb
 wget -N -q http://ftp.debian.org/debian/pool/main/w/wireless-tools/libiw30_30~pre9-5_armel.deb
 wget -N -q http://ftp.debian.org/debian/pool/main/w/wireless-tools/wireless-tools_30~pre9-5_armel.deb
-.cd ..
+wget -N -q http://archive.debian.org/debian-archive/debian/pool/main/v/v4l-utils/libv4l-0_0.8.0-1_armel.deb
+cd ..
