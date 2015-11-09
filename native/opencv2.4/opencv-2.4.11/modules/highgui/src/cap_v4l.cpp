@@ -1,7 +1,7 @@
 /* This is the contributed code:
 
 File:             cvcap_v4l.cpp
-Current Location: ../opencv-0.9.6/otherlibs/highgui
+Current Location: ../opencv-0.9.6/otherlibs/videoio
 
 Original Version: 2003-03-12  Magnus Lundin lundin@mlu.mine.nu
 Original Comments:
@@ -71,7 +71,7 @@ For Release:  OpenCV-Linux Beta4 Opencv-0.9.6
 [FD] I modified the following:
  - handle YUV420P, YUV420, and YUV411P palettes (for many webcams) without using floating-point
  - cvGrabFrame should not wait for the end of the first frame, and should return quickly
-   (see highgui doc)
+   (see videoio doc)
  - cvRetrieveFrame should in turn wait for the end of frame capture, and should not
    trigger the capture of the next frame (the user choses when to do it using GrabFrame)
    To get the old behavior, re-call cvRetrieveFrame just after cvGrabFrame.
@@ -294,9 +294,25 @@ enum PALETTE_TYPE {
   PALETTE_SBGGR8,
   PALETTE_SN9C10X,
   PALETTE_MJPEG,
-  PALETTE_SGBRG
+  PALETTE_SGBRG,
+  PALETTE_RGB24
 };
 
+static unsigned long paletteToColorspace[] = {
+  0,
+  V4L2_PIX_FMT_BGR24,
+  V4L2_PIX_FMT_YVU420,
+  V4L2_PIX_FMT_YUV411P,
+  V4L2_PIX_FMT_YUYV,
+  V4L2_PIX_FMT_UYVY,
+  V4L2_PIX_FMT_SBGGR8,
+  V4L2_PIX_FMT_SN9C10X,
+  V4L2_PIX_FMT_MJPEG,
+  V4L2_PIX_FMT_SGBRG,
+  V4L2_PIX_FMT_RGB24,
+  0 
+};
+  
 typedef struct CvCaptureCAM_V4L
 {
     int deviceHandle;
@@ -362,6 +378,17 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h);
 static int numCameras = 0;
 static int indexList = 0;
 
+static int prefWidth = 0;
+static int prefHeight = 0;
+static int prefPalette = 0;
+
+static int colorspaceToPalette(unsigned long colorspace)
+{
+    for(int i = 1; paletteToColorspace[i] != 0; i++)
+        if (paletteToColorspace[i] == colorspace) return i;
+    return 0;
+}
+
 /* Simple test program: Find number of Video Sources available.
    Start from 0 and go to MAX_CAMERAS while checking for the device with that name.
    If it fails on the first attempt of /dev/video0, then check if /dev/video is valid.
@@ -422,12 +449,11 @@ static int try_palette_v4l2(CvCaptureCAM_V4L* capture, unsigned long colorspace)
   capture->form.type                = V4L2_BUF_TYPE_VIDEO_CAPTURE;
   capture->form.fmt.pix.pixelformat = colorspace;
   capture->form.fmt.pix.field       = V4L2_FIELD_ANY;
-  capture->form.fmt.pix.width = DEFAULT_V4L_WIDTH;
-  capture->form.fmt.pix.height = DEFAULT_V4L_HEIGHT;
+  capture->form.fmt.pix.width = (prefWidth != 0 ? prefWidth : DEFAULT_V4L_WIDTH);
+  capture->form.fmt.pix.height = (prefHeight != 0 ? prefHeight : DEFAULT_V4L_HEIGHT);
 
   if (-1 == ioctl (capture->deviceHandle, VIDIOC_S_FMT, &capture->form))
       return -1;
-
 
   if (colorspace != capture->form.fmt.pix.pixelformat)
     return -1;
@@ -542,6 +568,12 @@ static int try_init_v4l2(CvCaptureCAM_V4L* capture, char *deviceName)
 
 static int autosetup_capture_mode_v4l2(CvCaptureCAM_V4L* capture)
 {
+  
+  if (prefPalette != 0 && try_palette_v4l2(capture, paletteToColorspace[prefPalette]) == 0)
+  {
+    capture->palette = (PALETTE_TYPE)prefPalette;
+  }
+  else
   if (try_palette_v4l2(capture, V4L2_PIX_FMT_BGR24) == 0)
   {
     capture->palette = PALETTE_BGR24;
@@ -588,9 +620,13 @@ static int autosetup_capture_mode_v4l2(CvCaptureCAM_V4L* capture)
   {
     capture->palette = PALETTE_SGBRG;
   }
+  else if (try_palette_v4l2(capture, V4L2_PIX_FMT_RGB24) == 0)
+  {
+    capture->palette = PALETTE_RGB24;
+  }
       else
   {
-    fprintf(stderr, "HIGHGUI ERROR: V4L2: Pixel format of incoming image is unsupported by OpenCV\n");
+    fprintf(stderr, "VIDEOIO ERROR: V4L2: Pixel format of incoming image is unsupported by OpenCV\n");
     icvCloseCAM_V4L(capture);
     return -1;
   }
@@ -607,7 +643,7 @@ static int autosetup_capture_mode_v4l(CvCaptureCAM_V4L* capture)
 {
 
   if(ioctl(capture->deviceHandle, VIDIOCGPICT, &capture->imageProperties) < 0) {
-     fprintf( stderr, "HIGHGUI ERROR: V4L: Unable to determine size of incoming image\n");
+     fprintf( stderr, "VIDEOIO ERROR: V4L: Unable to determine size of incoming image\n");
      icvCloseCAM_V4L(capture);
      return -1;
   }
@@ -627,7 +663,7 @@ static int autosetup_capture_mode_v4l(CvCaptureCAM_V4L* capture)
       //printf("negotiated palette YUV420P\n");
   }
   else {
-    fprintf(stderr, "HIGHGUI ERROR: V4L: Pixel format of incoming image is unsupported by OpenCV\n");
+    fprintf(stderr, "VIDEOIO ERROR: V4L: Pixel format of incoming image is unsupported by OpenCV\n");
     icvCloseCAM_V4L(capture);
     return -1;
   }
@@ -829,7 +865,7 @@ static int _capture_V4L2 (CvCaptureCAM_V4L *capture, char *deviceName)
 
    if ((capture->cap.capabilities & V4L2_CAP_VIDEO_CAPTURE) == 0) {
       /* Nope. */
-      fprintf( stderr, "HIGHGUI ERROR: V4L2: device %s is unable to capture video memory.\n",deviceName);
+      fprintf( stderr, "VIDEOIO ERROR: V4L2: device %s is unable to capture video memory.\n",deviceName);
       icvCloseCAM_V4L(capture);
       return -1;
    }
@@ -848,7 +884,7 @@ static int _capture_V4L2 (CvCaptureCAM_V4L *capture, char *deviceName)
        /* V4L2 have a status field from selected video mode */
        if (-1 == ioctl (capture->deviceHandle, VIDIOC_ENUMINPUT, &capture->inp))
        {
-         fprintf (stderr, "HIGHGUI ERROR: V4L2: Aren't able to set channel number\n");
+         fprintf (stderr, "VIDEOIO ERROR: V4L2: Aren't able to set channel number\n");
          icvCloseCAM_V4L (capture);
          return -1;
        }
@@ -859,7 +895,7 @@ static int _capture_V4L2 (CvCaptureCAM_V4L *capture, char *deviceName)
    capture->form.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 
    if (-1 == ioctl (capture->deviceHandle, VIDIOC_G_FMT, &capture->form)) {
-       fprintf( stderr, "HIGHGUI ERROR: V4L2: Could not obtain specifics of capture window.\n\n");
+       fprintf( stderr, "VIDEOIO ERROR: V4L2: Could not obtain specifics of capture window.\n\n");
        icvCloseCAM_V4L(capture);
        return -1;
    }
@@ -871,7 +907,7 @@ static int _capture_V4L2 (CvCaptureCAM_V4L *capture, char *deviceName)
    if (autosetup_capture_mode_v4l2(capture) == -1)
        return -1;
 
-   icvSetVideoSize(capture, DEFAULT_V4L_WIDTH, DEFAULT_V4L_HEIGHT);
+   icvSetVideoSize(capture, (prefWidth != 0 ? prefWidth : DEFAULT_V4L_WIDTH), (prefHeight != 0 ? prefHeight : DEFAULT_V4L_HEIGHT));
 
    unsigned int min;
 
@@ -990,7 +1026,7 @@ static int _capture_V4L (CvCaptureCAM_V4L *capture, char *deviceName)
    if ((detect_v4l == -1)
        )
    {
-     fprintf (stderr, "HIGHGUI ERROR: V4L"
+     fprintf (stderr, "VIDEOIO ERROR: V4L"
               ": device %s: Unable to open for READ ONLY\n", deviceName);
 
      return -1;
@@ -999,7 +1035,7 @@ static int _capture_V4L (CvCaptureCAM_V4L *capture, char *deviceName)
    if ((detect_v4l <= 0)
        )
    {
-     fprintf (stderr, "HIGHGUI ERROR: V4L"
+     fprintf (stderr, "VIDEOIO ERROR: V4L"
               ": device %s: Unable to query number of channels\n", deviceName);
 
      return -1;
@@ -1008,7 +1044,7 @@ static int _capture_V4L (CvCaptureCAM_V4L *capture, char *deviceName)
    {
      if ((capture->capability.type & VID_TYPE_CAPTURE) == 0) {
        /* Nope. */
-       fprintf( stderr, "HIGHGUI ERROR: V4L: "
+       fprintf( stderr, "VIDEOIO ERROR: V4L: "
                 "device %s is unable to capture video memory.\n",deviceName);
        icvCloseCAM_V4L(capture);
        return -1;
@@ -1047,7 +1083,7 @@ static int _capture_V4L (CvCaptureCAM_V4L *capture, char *deviceName)
    {
 
      if(ioctl(capture->deviceHandle, VIDIOCGWIN, &capture->captureWindow) == -1) {
-       fprintf( stderr, "HIGHGUI ERROR: V4L: "
+       fprintf( stderr, "VIDEOIO ERROR: V4L: "
                 "Could not obtain specifics of capture window.\n\n");
        icvCloseCAM_V4L(capture);
        return -1;
@@ -1072,7 +1108,7 @@ static int _capture_V4L (CvCaptureCAM_V4L *capture, char *deviceName)
                                    capture->deviceHandle,
                                    0);
      if (capture->memoryMap == MAP_FAILED) {
-        fprintf( stderr, "HIGHGUI ERROR: V4L: Mapping Memmory from video source error: %s\n", strerror(errno));
+        fprintf( stderr, "VIDEOIO ERROR: V4L: Mapping Memmory from video source error: %s\n", strerror(errno));
         icvCloseCAM_V4L(capture);
      }
 
@@ -1081,7 +1117,7 @@ static int _capture_V4L (CvCaptureCAM_V4L *capture, char *deviceName)
      capture->mmaps = (struct video_mmap *)
                  (malloc(capture->memoryBuffer.frames * sizeof(struct video_mmap)));
      if (!capture->mmaps) {
-        fprintf( stderr, "HIGHGUI ERROR: V4L: Could not memory map video frames.\n");
+        fprintf( stderr, "VIDEOIO ERROR: V4L: Could not memory map video frames.\n");
         icvCloseCAM_V4L(capture);
         return -1;
      }
@@ -1116,14 +1152,14 @@ static CvCaptureCAM_V4L * icvCaptureFromCAM_V4L (int index)
    //search index in indexList
    if ( (index>-1) && ! ((1 << index) & indexList) )
    {
-     fprintf( stderr, "HIGHGUI ERROR: V4L: index %d is not correct!\n",index);
+     fprintf( stderr, "VIDEOIO ERROR: V4L: index %d is not correct!\n",index);
      return NULL; /* Did someone ask for not correct video source number? */
    }
    /* Allocate memory for this humongus CvCaptureCAM_V4L structure that contains ALL
       the handles for V4L processing */
    CvCaptureCAM_V4L * capture = (CvCaptureCAM_V4L*)cvAlloc(sizeof(CvCaptureCAM_V4L));
    if (!capture) {
-      fprintf( stderr, "HIGHGUI ERROR: V4L: Could not allocate memory for capture process.\n");
+      fprintf( stderr, "VIDEOIO ERROR: V4L: Could not allocate memory for capture process.\n");
       return NULL;
    }
    /* Select camera, or rather, V4L video source */
@@ -1317,7 +1353,7 @@ static int icvGrabFrameCAM_V4L(CvCaptureCAM_V4L* capture) {
           capture->mmaps[capture->bufferIndex].format = capture->imageProperties.palette;
 
           if (ioctl(capture->deviceHandle, VIDIOCMCAPTURE, &capture->mmaps[capture->bufferIndex]) == -1) {
-            fprintf( stderr, "HIGHGUI ERROR: V4L: Initial Capture Error: Unable to load initial memory buffers.\n");
+            fprintf( stderr, "VIDEOIO ERROR: V4L: Initial Capture Error: Unable to load initial memory buffers.\n");
             return 0;
           }
         }
@@ -1916,6 +1952,18 @@ static void sgbrg2rgb24(long int WIDTH, long int HEIGHT, unsigned char *src, uns
     }
 }
 
+static void
+rgb24_to_rgb24 (int width, int height, unsigned char *src, unsigned char *dst)
+{
+  const int size = width * height;
+  for(int i = 0; i < size; ++i, src += 3, dst += 3)
+  {
+    *(dst + 0) = *(src + 2);
+    *(dst + 1) = *(src + 1);
+    *(dst + 2) = *(src + 0);
+  }
+}
+
 #define CLAMP(x)        ((x)<0?0:((x)>255)?255:(x))
 
 typedef struct {
@@ -2098,7 +2146,7 @@ static IplImage* icvRetrieveFrameCAM_V4L( CvCaptureCAM_V4L* capture, int) {
 
     /* [FD] this really belongs here */
     if (ioctl(capture->deviceHandle, VIDIOCSYNC, &capture->mmaps[capture->bufferIndex].frame) == -1) {
-      fprintf( stderr, "HIGHGUI ERROR: V4L: Could not SYNC to video stream. %s\n", strerror(errno));
+      fprintf( stderr, "VIDEOIO ERROR: V4L: Could not SYNC to video stream. %s\n", strerror(errno));
     }
 
   }
@@ -2219,6 +2267,12 @@ static IplImage* icvRetrieveFrameCAM_V4L( CvCaptureCAM_V4L* capture, int) {
                 (unsigned char*)capture->buffers[(capture->bufferIndex+1) % capture->req.count].start,
                 (unsigned char*)capture->frame.imageData);
         break;
+    case PALETTE_RGB24:
+        rgb24_to_rgb24(capture->form.fmt.pix.width,
+                capture->form.fmt.pix.height,
+                (unsigned char*)capture->buffers[(capture->bufferIndex+1) % capture->req.count].start,
+                (unsigned char*)capture->frame.imageData);
+        break;
     }
   }
 #endif /* HAVE_CAMV4L2 */
@@ -2255,7 +2309,7 @@ static IplImage* icvRetrieveFrameCAM_V4L( CvCaptureCAM_V4L* capture, int) {
         break;
     default:
         fprintf( stderr,
-                 "HIGHGUI ERROR: V4L: Cannot convert from palette %d to RGB\n",
+                 "VIDEOIO ERROR: V4L: Cannot convert from palette %d to RGB\n",
                  capture->imageProperties.palette);
 
         return 0;
@@ -2326,7 +2380,7 @@ static double icvGetPropertyCAM_V4L (CvCaptureCAM_V4L* capture,
           break;
       default:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L2: getting property #%d is not supported\n",
+                "VIDEOIO ERROR: V4L2: getting property #%d is not supported\n",
                 property_id);
         return -1;
       }
@@ -2334,7 +2388,7 @@ static double icvGetPropertyCAM_V4L (CvCaptureCAM_V4L* capture,
       if (-1 == ioctl (capture->deviceHandle, VIDIOC_G_CTRL,
                         &capture->control)) {
 
-          fprintf( stderr, "HIGHGUI ERROR: V4L2: ");
+          fprintf( stderr, "VIDEOIO ERROR: V4L2: ");
           switch (property_id) {
           case CV_CAP_PROP_BRIGHTNESS:
               fprintf (stderr, "Brightness");
@@ -2405,7 +2459,7 @@ static double icvGetPropertyCAM_V4L (CvCaptureCAM_V4L* capture,
     if (ioctl (capture->deviceHandle,
                VIDIOCGWIN, &capture->captureWindow) < 0) {
         fprintf (stderr,
-                 "HIGHGUI ERROR: V4L: "
+                 "VIDEOIO ERROR: V4L: "
                  "Unable to determine size of incoming image\n");
         icvCloseCAM_V4L(capture);
         return -1;
@@ -2432,17 +2486,17 @@ static double icvGetPropertyCAM_V4L (CvCaptureCAM_V4L* capture,
         break;
     case CV_CAP_PROP_GAIN:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L: Gain control in V4L is not supported\n");
+                "VIDEOIO ERROR: V4L: Gain control in V4L is not supported\n");
         return -1;
         break;
     case CV_CAP_PROP_EXPOSURE:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L: Exposure control in V4L is not supported\n");
+                "VIDEOIO ERROR: V4L: Exposure control in V4L is not supported\n");
         return -1;
         break;
     default:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L: getting property #%d is not supported\n",
+                "VIDEOIO ERROR: V4L: getting property #%d is not supported\n",
                 property_id);
     }
 
@@ -2462,7 +2516,7 @@ static double icvGetPropertyCAM_V4L (CvCaptureCAM_V4L* capture,
 static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
 
 #ifdef HAVE_CAMV4L2
-
+int ret;
   if (V4L2_SUPPORT == 1)
   {
 
@@ -2470,7 +2524,7 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
     capture->cropcap.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 
     if (ioctl (capture->deviceHandle, VIDIOC_CROPCAP, &capture->cropcap) < 0) {
-        fprintf(stderr, "HIGHGUI ERROR: V4L/V4L2: VIDIOC_CROPCAP\n");
+        fprintf(stderr, "VIDEOIO ERROR: V4L/V4L2: VIDIOC_CROPCAP\n");
     } else {
 
         CLEAR (capture->crop);
@@ -2479,7 +2533,7 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
 
         /* set the crop area, but don't exit if the device don't support croping */
         if (ioctl (capture->deviceHandle, VIDIOC_S_CROP, &capture->crop) < 0) {
-            fprintf(stderr, "HIGHGUI ERROR: V4L/V4L2: VIDIOC_S_CROP\n");
+            fprintf(stderr, "VIDEOIO ERROR: V4L/V4L2: VIDIOC_S_CROP\n");
         }
     }
 
@@ -2502,7 +2556,7 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
      * don't test if the set of the size is ok, because some device
      * don't allow changing the size, and we will get the real size
      * later */
-    ioctl (capture->deviceHandle, VIDIOC_S_FMT, &capture->form);
+    ret = ioctl (capture->deviceHandle, VIDIOC_S_FMT, &capture->form);
 
     /* try to set framerate to 30 fps */
     struct v4l2_streamparm setfps;
@@ -2511,7 +2565,6 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
     setfps.parm.capture.timeperframe.numerator = 1;
     setfps.parm.capture.timeperframe.denominator = 30;
     ioctl (capture->deviceHandle, VIDIOC_S_PARM, &setfps);
-
     /* we need to re-initialize some things, like buffers, because the size has
      * changed */
     capture->FirstCapture = 1;
@@ -2519,7 +2572,7 @@ static int icvSetVideoSize( CvCaptureCAM_V4L* capture, int w, int h) {
     /* Get window info again, to get the real value */
     if (-1 == ioctl (capture->deviceHandle, VIDIOC_G_FMT, &capture->form))
     {
-      fprintf(stderr, "HIGHGUI ERROR: V4L/V4L2: Could not obtain specifics of capture window.\n\n");
+      fprintf(stderr, "VIDEOIO ERROR: V4L/V4L2: Could not obtain specifics of capture window.\n\n");
 
       icvCloseCAM_V4L(capture);
 
@@ -2611,7 +2664,7 @@ static int icvSetControl (CvCaptureCAM_V4L* capture,
         break;
     default:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L2: setting property #%d is not supported\n",
+                "VIDEOIO ERROR: V4L2: setting property #%d is not supported\n",
                 property_id);
         return -1;
     }
@@ -2678,7 +2731,7 @@ static int icvSetControl (CvCaptureCAM_V4L* capture,
         break;
     default:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L2: setting property #%d is not supported\n",
+                "VIDEOIO ERROR: V4L2: setting property #%d is not supported\n",
                 property_id);
         return -1;
     }
@@ -2720,15 +2773,15 @@ static int icvSetControl (CvCaptureCAM_V4L* capture,
       break;
     case CV_CAP_PROP_GAIN:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L: Gain control in V4L is not supported\n");
+                "VIDEOIO ERROR: V4L: Gain control in V4L is not supported\n");
         return -1;
     case CV_CAP_PROP_EXPOSURE:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L: Exposure control in V4L is not supported\n");
+                "VIDEOIO ERROR: V4L: Exposure control in V4L is not supported\n");
         return -1;
     default:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L: property #%d is not supported\n",
+                "VIDEOIO ERROR: V4L: property #%d is not supported\n",
                 property_id);
         return -1;
     }
@@ -2737,7 +2790,7 @@ static int icvSetControl (CvCaptureCAM_V4L* capture,
         < 0)
     {
        fprintf(stderr,
-               "HIGHGUI ERROR: V4L: Unable to set video informations\n");
+               "VIDEOIO ERROR: V4L: Unable to set video informations\n");
        icvCloseCAM_V4L(capture);
        return -1;
     }
@@ -2752,6 +2805,7 @@ static int icvSetControl (CvCaptureCAM_V4L* capture,
 static int icvSetPropertyCAM_V4L( CvCaptureCAM_V4L* capture,
                                   int property_id, double value ){
     static int width = 0, height = 0;
+    int pal;
     int retval;
 
     /* initialization */
@@ -2762,19 +2816,33 @@ static int icvSetPropertyCAM_V4L( CvCaptureCAM_V4L* capture,
     /* the first one will return an error, though. */
 
     switch (property_id) {
+    case CV_CAP_PROP_FOURCC:
+        pal = colorspaceToPalette(cvRound(value));
+        if (pal > 0)
+        {
+           prefPalette = pal;
+        }
+        break;
+        
     case CV_CAP_PROP_FRAME_WIDTH:
         width = cvRound(value);
+/*
         if(width !=0 && height != 0) {
             retval = icvSetVideoSize( capture, width, height);
             width = height = 0;
         }
+*/
+        prefWidth = width;
         break;
     case CV_CAP_PROP_FRAME_HEIGHT:
         height = cvRound(value);
+/*
         if(width !=0 && height != 0) {
             retval = icvSetVideoSize( capture, width, height);
             width = height = 0;
         }
+*/
+        prefHeight = height;
         break;
     case CV_CAP_PROP_BRIGHTNESS:
     case CV_CAP_PROP_CONTRAST:
@@ -2786,7 +2854,7 @@ static int icvSetPropertyCAM_V4L( CvCaptureCAM_V4L* capture,
         break;
     default:
         fprintf(stderr,
-                "HIGHGUI ERROR: V4L: setting property #%d is not supported\n",
+                "VIDEOIO ERROR: V4L: setting property #%d is not supported\n",
                 property_id);
     }
 
@@ -2856,7 +2924,7 @@ public:
     virtual bool open( int index );
     virtual void close();
 
-    virtual double getProperty(int);
+    virtual double getProperty(int) const;
     virtual bool setProperty(int, double);
     virtual bool grabFrame();
     virtual IplImage* retrieveFrame(int);
@@ -2891,7 +2959,7 @@ IplImage* CvCaptureCAM_V4L_CPP::retrieveFrame(int)
     return captureV4L ? icvRetrieveFrameCAM_V4L( captureV4L, 0 ) : 0;
 }
 
-double CvCaptureCAM_V4L_CPP::getProperty( int propId )
+double CvCaptureCAM_V4L_CPP::getProperty( int propId ) const
 {
     return captureV4L ? icvGetPropertyCAM_V4L( captureV4L, propId ) : 0.0;
 }
