@@ -26,7 +26,7 @@ rm -rf "$rootfs"/home/root/lms2012
 cp -r lejosfs/* "$rootfs"
 cp ev3classes.jar "$rootfs"/$LJHOME/lib
 cp dbusjava.jar "$rootfs"/$LJHOME/lib
-cp opencv-300.jar "$rootfs"/$LJHOME/lib
+cp opencv-*.jar "$rootfs"/$LJHOME/lib
 
 cp mod/*.ko "$rootfs"/$LJHOME/mod
 cp version "$rootfs"/$LJHOME
