@@ -46,7 +46,7 @@ dpkg-deb --fsys-tarfile ../../external/bridge-utils* | tar x ./usr/sbin/brctl
 dpkg-deb -x ../../external/v4l-utils*.deb .
 cd ../..
 
-cp ${LJGIT}/jna*/jnalib/build/jna.jar $img
+cp ${LJGIT}/jna*/jnalib/build*/jna.jar $img
 cp ${LJGIT}/ev3classes/ev3classes.jar $img
 cp ${LJGIT}/DBusJava/dbusjava.jar $img
 cp ${LJGIT}/EV3Menu/dist/EV3Menu.jar $img/$LJHOME/bin/utils
