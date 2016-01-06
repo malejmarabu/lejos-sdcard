@@ -124,7 +124,8 @@ module_exit(ModuleExit);
 #define   NO_OF_IIC_PORTS             INPUTS
 
 
-extern    INPIN IicPortPin[NO_OF_IIC_PORTS][IIC_PORT_PINS];
+//extern    INPIN IicPortPin[NO_OF_IIC_PORTS][IIC_PORT_PINS];
+static INPIN IicPortPin[NO_OF_IIC_PORTS][IIC_PORT_PINS];
 
 int       Hw = 0;
 
@@ -140,25 +141,29 @@ INPIN     EP2_IicPortPin[][IIC_PORT_PINS] =
 {
   { // Input port 1
     { GP8_11 , NULL, 0 }, // Buffer disable
-    { GP1_0  , NULL, 0 }, // Buffer R/W
+    { GP1_0  , NULL, 0 }, // Buffer W
+    { GP1_1  , NULL, 0 }, // Buffer R
     { GP0_2  , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP0_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 2
     { GP8_14 , NULL, 0 }, // Buffer disable
     { GP8_3  , NULL, 0 }, // Buffer R/W
+    { GP8_4  , NULL, 0 }, // Buffer R
     { GP0_14 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP0_13 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 3
     { GP7_9  , NULL, 0 }, // Buffer disable
     { GP1_12 , NULL, 0 }, // Buffer R/W
+    { GP1_10  , NULL, 0 }, // Buffer R
     { GP0_12 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP1_14 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 4
     { GP7_10 , NULL, 0 }, // Buffer disable
     { GP1_11 , NULL, 0 }, // Buffer R/W
+    { GP1_9  , NULL, 0 }, // Buffer R
     { GP0_1  , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP1_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
@@ -170,24 +175,28 @@ INPIN     FINALB_IicPortPin[][IIC_PORT_PINS] =
   { // Input port 1
     { GP8_11 , NULL, 0 }, // Buffer disable
     { GP1_0  , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP0_2  , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP0_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 2
     { GP8_14 , NULL, 0 }, // Buffer disable
     { GP8_3  , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP0_14 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP0_13 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 3
     { GP7_9  , NULL, 0 }, // Buffer disable
     { GP1_12 , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP0_12 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP1_14 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 4
     { GP7_10 , NULL, 0 }, // Buffer disable
     { GP1_11 , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP1_13 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP1_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
@@ -199,24 +208,28 @@ INPIN     FINAL_IicPortPin[][IIC_PORT_PINS] =
   { // Input port 1
     { GP8_11 , NULL, 0 }, // Buffer disable
     { GP0_2  , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP0_2  , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP0_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 2
     { GP8_14 , NULL, 0 }, // Buffer disable
     { GP0_14 , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP0_14 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP0_13 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 3
     { GP7_9  , NULL, 0 }, // Buffer disable
     { GP0_12 , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP0_12 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP1_14 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
   { // Input port 4
     { GP7_10 , NULL, 0 }, // Buffer disable
     { GP1_13 , NULL, 0 }, // Buffer R/W
+    { -1  , NULL, 0 }, // Buffer R
     { GP0_13 , NULL, 0 }, // Pin 5  - Digital input/output // CLOCK
     { GP1_15 , NULL, 0 }, // Pin 6  - Digital output  // DATA
   },
@@ -357,6 +370,7 @@ static void IicPortDisable(UBYTE Port)
   }
   PINInput(Port, IIC_PORT_DATA);
   PINInput(Port, IIC_PORT_CLOCK);
+  PINInput(Port, IIC_PORT_BUFFER_RD);
 
 }
 
@@ -372,14 +386,12 @@ static void IicPortEnable(UBYTE Port)
   PINOutput(Port, IIC_PORT_BUFFER);
   PINInput(Port, IIC_PORT_CLOCK);
   PINInput(Port, IIC_PORT_DATA);
+  PINInput(Port, IIC_PORT_BUFFER_RD);
 
   IicCtrl.data_package[Port].clock_state = 1;
   IicCtrl.port_enabled |= (1 << Port);
 
 }
-#define USEBUFFER
-//#define USEIOPORT
-
 
 static inline int IicRaiseClock(UBYTE Port, ULONG delay)
 {
@@ -410,6 +422,8 @@ static inline int IicRaiseClock(UBYTE Port, ULONG delay)
   }
   //udelay(delay - (timeout > 0 ? 0 : 2));
   udelay(delay - (timeout > 0 ? 0 : 1));
+  //if (timeout > 0)
+    //printk("ps %d\n", timeout);
   return 0;
 }
 
@@ -452,12 +466,13 @@ static int IicTransferBit(UBYTE Port, ULONG delay, int data)
   //if (IicRaiseClock(Port, delay) < 0) return -1;
   // turn off active pullup
    */
-  if (data)
-    PINInput(Port, IIC_PORT_DATA);
-  udelay(2);
-  ret1 = ret2 = PINRead(Port, IIC_PORT_DATA);
+  //if (data)
+    //PINInput(Port, IIC_PORT_DATA);
+  udelay(3);
+  //ret1 =  PINRead(Port, IIC_PORT_DATA);
+  ret1 = ret2 = PINRead(Port, IIC_PORT_BUFFER_RD);
   if (ret1 != ret2) printk("ret 1 %x ret2 %x\n", ret1, ret2);
-  if (ret1 != ret2) return -1;
+  //if (ret1 != ret2) return -1;
   IicLowerClock(Port, 1);
   // Apply active pullup to data line
   PINHigh(Port, IIC_PORT_DATA)
@@ -469,7 +484,8 @@ static int IicStart(UBYTE Port, ULONG delay)
 {
   PINInput(Port, IIC_PORT_DATA);
   if (IicRaiseClock(Port, (delay+1)/2) < 0) return -1;
-  if (PINRead(Port, IIC_PORT_DATA) != 1)
+  //if (PINRead(Port, IIC_PORT_DATA) != 1)
+  if (PINRead(Port, IIC_PORT_BUFFER_RD) != 1)
   {
     printk("Start failed\n");
     return -1;
@@ -478,6 +494,7 @@ static int IicStart(UBYTE Port, ULONG delay)
   PINOutput(Port, IIC_PORT_DATA);
   udelay(delay - (delay+1)/2);
   IicLowerClock(Port, 1);
+  PINHigh(Port, IIC_PORT_DATA);
   return 0;
 }
 
@@ -497,7 +514,8 @@ static int IicStop(UBYTE Port, ULONG delay)
   udelay(delay - (delay+1)/2 - 1);
   PINInput(Port, IIC_PORT_DATA);
   udelay(1);
-  if (PINRead(Port, IIC_PORT_DATA) != 1)
+  //if (PINRead(Port, IIC_PORT_DATA) != 1)
+  if (PINRead(Port, IIC_PORT_BUFFER_RD) != 1)
   {
     printk("Stop failed");
     return -1;
@@ -559,6 +577,8 @@ static int IicWriteByte(UBYTE Port, ULONG delay, int val)
   ret = IicReadBit(Port, delay);
   if (ret < 0)
     printk("read ack failed");
+  if (ret == 1)
+    printk("read nak");
   if (ret < 0) return ret;
   if (ret == 1) return -2;
   return 0;
@@ -594,6 +614,7 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
   PINHigh(Port,IIC_PORT_BUFFER_CTRL);
   PINInput(Port, IIC_PORT_CLOCK);
   PINInput(Port, IIC_PORT_DATA);
+  PINInput(Port, IIC_PORT_BUFFER_RD);
   local_irq_save(flags);
   ret = IicStart(Port, delay);
   // do we have data to write ?
@@ -640,7 +661,7 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
     IicReset(Port, delay);
   local_irq_restore(flags);
   if (ret < 0)
-    printk("got error");
+    printk("got error\n");
   return ret;
 }
 
