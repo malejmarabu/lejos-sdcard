@@ -380,348 +380,43 @@ static void IicPortEnable(UBYTE Port)
 #define USEBUFFER
 //#define USEIOPORT
 
-#ifdef ENDHIGH
+
 static inline int IicRaiseClock(UBYTE Port, ULONG delay)
 {
   int timeout = 0;
-#ifdef USEBUFFER
+
   // apply active pullup on clock line
   PINHigh(Port,IIC_PORT_BUFFER);
   PINLow(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-  PINHigh(Port, IIC_PORT_CLOCK);
-  PINOutput(Port, IIC_PORT_CLOCK);
-#endif
+
   udelay(1);
-#ifdef USEBUFFER
+
   // remove pullup and check for clock stretch
-  PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-  // remove pullup and check for clock stretch
-  PINInput(Port, IIC_PORT_CLOCK);
-#endif
-  udelay(1);
+  //PINHigh(Port,IIC_PORT_BUFFER_CTRL);
+  //udelay(1);
+
   while(PINRead(Port, IIC_PORT_CLOCK) == 0)
   {
-    if (timeout++ > 100)
+    if (timeout++ > 200)
+    {
+      printk("Bus busy\n");
       return -1;
-#ifdef USEBUFFER
+    }
+
     PINLow(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-    PINOutput(Port, IIC_PORT_CLOCK);
-#endif
     udelay(1);
-#ifdef USEBUFFER
-    PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-    PINInput(Port, IIC_PORT_CLOCK);
-#endif
-    udelay(1);
+    //PINHigh(Port,IIC_PORT_BUFFER_CTRL);
+    //udelay(1);
   }
-  udelay(delay - (timeout > 0 ? 0 : 2));
-  return 0;
-}
-
-static int IicClockLow(UBYTE Port, ULONG delay, int data)
-{
-#ifdef USEBUFFER
-  PINLow(Port,IIC_PORT_BUFFER);
-  PINLow(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-  PINLow(Port, IIC_PORT_CLOCK);
-  PINOutput(Port, IIC_PORT_CLOCK);
-#endif
-  delay--;
-  udelay((delay+1)/2);
-
-  if (data)
-    // Apply active pullup to data line
-    PINHigh(Port, IIC_PORT_DATA)
-  else
-    PINLow(Port, IIC_PORT_DATA);
-  PINOutput(Port, IIC_PORT_DATA);
-
-  udelay(delay - (delay+1)/2);
-  return 0;
-}
-
-
-static int IicClockHigh(UBYTE Port, ULONG delay, int data)
-{
-  int ret1, ret2;
-  if (data)
-    PINInput(Port, IIC_PORT_DATA);
-  udelay(1);
-  ret1 = PINRead(Port, IIC_PORT_DATA);
-  if (data)
-    PINOutput(Port, IIC_PORT_DATA);
-  if (IicRaiseClock(Port, delay - 2) < 0) return -1;
-  //if (IicRaiseClock(Port, delay) < 0) return -1;
-  // turn off active pullup
-  if (data)
-    PINInput(Port, IIC_PORT_DATA);
-  udelay(1);
-  ret2 = PINRead(Port, IIC_PORT_DATA);
-  if (ret1 != ret2) printk("ret 1 %x ret2 %x\n", ret1, ret2);
-  if (ret1 != ret2) return -1;
-  return ret2;
-  /*
-  if (IicRaiseClock(Port, delay - 1) < 0) return -1;
-
-  // turn off active pullup
-  if (data)
-    PINInput(Port, IIC_PORT_DATA);
-  udelay(1);
-  return PINRead(Port, IIC_PORT_DATA);
-  */
-}
-
-static int IicStart(UBYTE Port, ULONG delay)
-{
-  if (IicRaiseClock(Port, (delay+1)/2) < 0) return -1;
-  if (PINRead(Port, IIC_PORT_DATA) != 1) return -1;
-  PINLow(Port, IIC_PORT_DATA);
-  PINOutput(Port, IIC_PORT_DATA);
-  udelay(delay - (delay+1)/2);
-  return 0;
-}
-
-static int IicStop(UBYTE Port, ULONG delay)
-{
-  if (IicRaiseClock(Port, (delay+1)/2) < 0)
-  {
-    // make sure data line is released
-    PINInput(Port, IIC_PORT_DATA);
-    return -1;
-  }
-  // active pullup
-  PINHigh(Port, IIC_PORT_DATA);
-  udelay(delay - (delay+1)/2);
-  PINInput(Port, IIC_PORT_DATA);
-  udelay(1);
-  if (PINRead(Port, IIC_PORT_DATA) != 1) return -1;
-  return 0;
-}
-
-static void IicReset(UBYTE Port, ULONG delay)
-{
-  IicClockLow(Port, delay, 0);
-  IicStop(Port, delay);
-
-}
-
-static int IicWriteBit(UBYTE Port, ULONG delay, int bit)
-{
-  if (IicClockLow(Port, delay, bit) < 0) return -1;
-  if (IicClockHigh(Port, delay, bit) != bit) return -1;
-  //if (IicClockHigh(Port, delay, bit) < 0) return -1;
-  return 0;
-}
-
-static int IicReadBit(UBYTE Port, ULONG delay)
-{
-  //printk("read\n");
-  if (IicClockLow(Port, delay, 1) < 0) return -1;
-  return IicClockHigh(Port, delay, 1);
-}
-
-static int IicWriteByte(UBYTE Port, ULONG delay, int val)
-{
-  int bit = 0x80;
-  int ack;
-  while(bit != 0)
-  {
-    if (IicWriteBit(Port, delay, (val & bit) != 0) < 0)
-      return -1;
-    bit = bit >> 1;
-  }
-  ack = IicReadBit(Port, delay);
-  if (ack < 0) return -1;
-  if (ack == 1) return -2;
-  return 0;
-}
-
-
-static int IicReadByte(UBYTE Port, ULONG delay, int last)
-{
-  int val = 0;
-  int bit = 0x80;
-  while(bit)
-  {
-    int ret = IicReadBit(Port, delay);
-    if (ret < 0) return -1;
-    val = val | (ret != 0 ? bit : 0);
-    bit = bit >> 1;
-  }
-  if (IicWriteBit(Port, delay, last) < 0) return -1;
-  return val;
-}
-
-
-/*
-static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int outLen, DATA8 *in, int inLen)
-{
-  int ret;
-  int i;
-
-  PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-  PINInput(Port, IIC_PORT_CLOCK);
-  PINInput(Port, IIC_PORT_DATA);
-  if (IicStart(Port, delay) < 0) return -1;
-  // do we have data to write ?
-  if (outLen > 0)
-  {
-    // send address
-    ret = IicWriteByte(Port, delay, addr);
-    if (ret < 0) return ret;
-    // send data
-    for(i = 0; i < outLen; i++)
-    {
-      ret = IicWriteByte(Port, delay, out[i]);
-      if (ret < 0) return ret;
-    }
-    if (inLen > 0)
-    {
-      if (IicClockLow(Port, delay, 1) < 0) return -1;
-      if (IicStart(Port, delay) < 0) return -1;
-    }
-  }
-  if (inLen > 0)
-  {
-    // send address
-    ret = IicWriteByte(Port, delay, addr|1);
-    if (ret < 0) return ret;
-    // send data
-    inLen--;
-    for(i = 0; i <= inLen; i++)
-    {
-      ret = IicReadByte(Port, delay, i == inLen);
-      if (ret < 0) return ret;
-      in[i] = ret;
-    }
-  }
-  if (IicClockLow(Port, delay, 0) < 0) return -1;
-  if (IicStop(Port, delay) < 0) return -1;
-  return 0;
-}
-*/
-static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int outLen, DATA8 *in, int inLen)
-{
-  int ret;
-  int i;
-  unsigned long flags;
-  PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-  PINInput(Port, IIC_PORT_CLOCK);
-  PINInput(Port, IIC_PORT_DATA);
-  local_irq_save(flags);
-  ret = IicStart(Port, delay);
-  // do we have data to write ?
-  if (ret >= 0 && outLen > 0)
-  {
-    // send address
-    ret = IicWriteByte(Port, delay, addr);
-    // send data
-    for(i = 0; ret >= 0 && i < outLen; i++)
-    {
-      ret = IicWriteByte(Port, delay, out[i]);
-    }
-    if (ret >= 0 && inLen > 0)
-    {
-      ret = IicClockLow(Port, delay, 1);
-      if (ret >= 0)
-      {
-        local_irq_restore(flags);
-        udelay(1);
-        local_irq_save(flags);
-        ret = IicStart(Port, delay);
-      }
-    }
-  }
-  if (ret >= 0 && inLen > 0)
-  {
-    // send address
-    ret = IicWriteByte(Port, delay, addr|1);
-    // send data
-    inLen--;
-    for(i = 0; ret >= 0 && i <= inLen; i++)
-    {
-      ret = IicReadByte(Port, delay, i == inLen);
-      in[i] = ret;
-    }
-  }
-  if (ret >= 0)
-  {
-    ret = IicClockLow(Port, delay, 0);
-    if (ret >= 0)
-      ret = IicStop(Port, delay);
-  }
-  if (ret < 0)
-    IicReset(Port, delay);
-  local_irq_restore(flags);
-  return ret;
-}
-
-#else
-static inline int IicRaiseClock(UBYTE Port, ULONG delay)
-{
-  int timeout = 0;
-#ifdef USEBUFFER
-  // apply active pullup on clock line
-  PINHigh(Port,IIC_PORT_BUFFER);
-  PINLow(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-  PINHigh(Port, IIC_PORT_CLOCK);
-  PINOutput(Port, IIC_PORT_CLOCK);
-#endif
-  udelay(1);
-#ifdef USEBUFFER
-  // remove pullup and check for clock stretch
-  PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-  // remove pullup and check for clock stretch
-  PINInput(Port, IIC_PORT_CLOCK);
-#endif
-  udelay(1);
-  while(PINRead(Port, IIC_PORT_CLOCK) == 0)
-  {
-    if (timeout++ > 100)
-      return -1;
-#ifdef USEBUFFER
-    PINLow(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-    PINOutput(Port, IIC_PORT_CLOCK);
-#endif
-    udelay(1);
-#ifdef USEBUFFER
-    PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-    PINInput(Port, IIC_PORT_CLOCK);
-#endif
-    udelay(1);
-  }
-  udelay(delay - (timeout > 0 ? 0 : 2));
+  //udelay(delay - (timeout > 0 ? 0 : 2));
+  udelay(delay - (timeout > 0 ? 0 : 1));
   return 0;
 }
 
 static int IicLowerClock(UBYTE Port, ULONG delay)
 {
-#ifdef USEBUFFER
   PINLow(Port,IIC_PORT_BUFFER);
   PINLow(Port,IIC_PORT_BUFFER_CTRL);
-#endif
-#ifdef USEIOPORT
-  PINLow(Port, IIC_PORT_CLOCK);
-  PINOutput(Port, IIC_PORT_CLOCK);
-#endif
   udelay(delay);
   return 0;
 }
@@ -764,13 +459,21 @@ static int IicTransferBit(UBYTE Port, ULONG delay, int data)
   if (ret1 != ret2) printk("ret 1 %x ret2 %x\n", ret1, ret2);
   if (ret1 != ret2) return -1;
   IicLowerClock(Port, 1);
+  // Apply active pullup to data line
+  PINHigh(Port, IIC_PORT_DATA)
+  PINOutput(Port, IIC_PORT_DATA);
   return ret2;
 }
 
 static int IicStart(UBYTE Port, ULONG delay)
 {
+  PINInput(Port, IIC_PORT_DATA);
   if (IicRaiseClock(Port, (delay+1)/2) < 0) return -1;
-  if (PINRead(Port, IIC_PORT_DATA) != 1) return -1;
+  if (PINRead(Port, IIC_PORT_DATA) != 1)
+  {
+    printk("Start failed\n");
+    return -1;
+  }
   PINLow(Port, IIC_PORT_DATA);
   PINOutput(Port, IIC_PORT_DATA);
   udelay(delay - (delay+1)/2);
@@ -794,7 +497,11 @@ static int IicStop(UBYTE Port, ULONG delay)
   udelay(delay - (delay+1)/2 - 1);
   PINInput(Port, IIC_PORT_DATA);
   udelay(1);
-  if (PINRead(Port, IIC_PORT_DATA) != 1) return -1;
+  if (PINRead(Port, IIC_PORT_DATA) != 1)
+  {
+    printk("Stop failed");
+    return -1;
+  }
   return 0;
 }
 
@@ -810,7 +517,18 @@ static int IicWriteBit(UBYTE Port, ULONG delay, int bit)
   //if (IicClockHigh(Port, delay, bit) != bit) return -1;
   //if (IicClockLow(Port, delay) < 0) return -1;
   //return 0;
-  if (IicTransferBit(Port, delay, bit) != bit) return -1;
+  //if (IicTransferBit(Port, delay, bit) != bit) return -1;
+  int ret = IicTransferBit(Port, delay, bit);
+  if (ret < 0)
+  {
+    printk("write bit error\n");
+    return ret;
+  }
+  if (ret != bit)
+  {
+    printk("write error wanted %d got %d\n", bit, ret);
+    return -1;
+  }
   return 0;
 }
 
@@ -827,16 +545,22 @@ static int IicReadBit(UBYTE Port, ULONG delay)
 static int IicWriteByte(UBYTE Port, ULONG delay, int val)
 {
   int bit = 0x80;
-  int ack;
+  int ret;
   while(bit != 0)
   {
-    if (IicWriteBit(Port, delay, (val & bit) != 0) < 0)
+    ret = IicWriteBit(Port, delay, (val & bit) != 0);
+    if (ret < 0)
+    {
+      printk("Write failed pos %x\n", bit);
       return -1;
+    }
     bit = bit >> 1;
   }
-  ack = IicReadBit(Port, delay);
-  if (ack < 0) return -1;
-  if (ack == 1) return -2;
+  ret = IicReadBit(Port, delay);
+  if (ret < 0)
+    printk("read ack failed");
+  if (ret < 0) return ret;
+  if (ret == 1) return -2;
   return 0;
 }
 
@@ -845,65 +569,23 @@ static int IicReadByte(UBYTE Port, ULONG delay, int last)
 {
   int val = 0;
   int bit = 0x80;
+  int ret;
   while(bit)
   {
-    int ret = IicReadBit(Port, delay);
-    if (ret < 0) return -1;
+    ret = IicReadBit(Port, delay);
+    if (ret < 0) return ret;
     val = val | (ret != 0 ? bit : 0);
     bit = bit >> 1;
   }
-  if (IicWriteBit(Port, delay, last) < 0) return -1;
+  ret = IicWriteBit(Port, delay, last);
+  if (ret < 0)
+    printk("Write ack failed\n");
+  if (ret < 0) return ret;
   return val;
 }
 
 
-/*
-static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int outLen, DATA8 *in, int inLen)
-{
-  int ret;
-  int i;
 
-  PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-  PINInput(Port, IIC_PORT_CLOCK);
-  PINInput(Port, IIC_PORT_DATA);
-  if (IicStart(Port, delay) < 0) return -1;
-  // do we have data to write ?
-  if (outLen > 0)
-  {
-    // send address
-    ret = IicWriteByte(Port, delay, addr);
-    if (ret < 0) return ret;
-    // send data
-    for(i = 0; i < outLen; i++)
-    {
-      ret = IicWriteByte(Port, delay, out[i]);
-      if (ret < 0) return ret;
-    }
-    if (inLen > 0)
-    {
-      if (IicClockLow(Port, delay, 1) < 0) return -1;
-      if (IicStart(Port, delay) < 0) return -1;
-    }
-  }
-  if (inLen > 0)
-  {
-    // send address
-    ret = IicWriteByte(Port, delay, addr|1);
-    if (ret < 0) return ret;
-    // send data
-    inLen--;
-    for(i = 0; i <= inLen; i++)
-    {
-      ret = IicReadByte(Port, delay, i == inLen);
-      if (ret < 0) return ret;
-      in[i] = ret;
-    }
-  }
-  if (IicClockLow(Port, delay, 0) < 0) return -1;
-  if (IicStop(Port, delay) < 0) return -1;
-  return 0;
-}
-*/
 static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int outLen, DATA8 *in, int inLen)
 {
   int ret;
@@ -919,10 +601,14 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
   {
     // send address
     ret = IicWriteByte(Port, delay, addr);
+    if (ret < 0)
+      printk("w addr error\n");
     // send data
     for(i = 0; ret >= 0 && i < outLen; i++)
     {
       ret = IicWriteByte(Port, delay, out[i]);
+      if (ret < 0)
+        printk("e byte %d\n", i);
     }
     if (ret >= 0 && inLen > 0)
     {
@@ -936,6 +622,8 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
   {
     // send address
     ret = IicWriteByte(Port, delay, addr|1);
+    if (ret < 0)
+      printk("r addr error\n");
     // send data
     inLen--;
     for(i = 0; ret >= 0 && i <= inLen; i++)
@@ -951,9 +639,11 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
   if (ret < 0)
     IicReset(Port, delay);
   local_irq_restore(flags);
+  if (ret < 0)
+    printk("got error");
   return ret;
 }
-#endif
+
 
 static RESULT IicPortSend(UBYTE Port, UBYTE speed, DATA8 *Buffer,
     UWORD OutLength, UWORD InLength)
@@ -1019,7 +709,7 @@ static int Device1Ioctl(struct inode *pNode, struct file *File,
         return -1;
       OpenedBy[Port] = File;
       IicPortEnable(Port);
-      printk("Attach\n");
+      printk("Attach new\n");
     }
     break;
 
