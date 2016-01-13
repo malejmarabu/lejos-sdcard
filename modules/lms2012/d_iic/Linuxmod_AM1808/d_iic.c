@@ -399,7 +399,7 @@ static inline int IicRaiseClock(UBYTE Port, ULONG delay)
 
   // apply active pullup on clock line
   PINHigh(Port,IIC_PORT_BUFFER);
-  PINLow(Port,IIC_PORT_BUFFER_CTRL);
+  //PINLow(Port,IIC_PORT_BUFFER_CTRL);
 
   udelay(1);
 
@@ -415,7 +415,7 @@ static inline int IicRaiseClock(UBYTE Port, ULONG delay)
       return -1;
     }
 
-    PINLow(Port,IIC_PORT_BUFFER_CTRL);
+    //PINLow(Port,IIC_PORT_BUFFER_CTRL);
     udelay(1);
     //PINHigh(Port,IIC_PORT_BUFFER_CTRL);
     //udelay(1);
@@ -430,7 +430,7 @@ static inline int IicRaiseClock(UBYTE Port, ULONG delay)
 static int IicLowerClock(UBYTE Port, ULONG delay)
 {
   PINLow(Port,IIC_PORT_BUFFER);
-  PINLow(Port,IIC_PORT_BUFFER_CTRL);
+  //PINLow(Port,IIC_PORT_BUFFER_CTRL);
   udelay(delay);
   return 0;
 }
@@ -444,7 +444,7 @@ static int IicTransferBit(UBYTE Port, ULONG delay, int data)
     PINHigh(Port, IIC_PORT_DATA)
   else
     PINLow(Port, IIC_PORT_DATA);
-  PINOutput(Port, IIC_PORT_DATA);
+  //PINOutput(Port, IIC_PORT_DATA);
 
   //udelay(2*delay - 1);
   udelay(delay - 1);
@@ -476,13 +476,13 @@ static int IicTransferBit(UBYTE Port, ULONG delay, int data)
   IicLowerClock(Port, 1);
   // Apply active pullup to data line
   PINHigh(Port, IIC_PORT_DATA)
-  PINOutput(Port, IIC_PORT_DATA);
+  //PINOutput(Port, IIC_PORT_DATA);
   return ret2;
 }
 
 static int IicStart(UBYTE Port, ULONG delay)
 {
-  PINInput(Port, IIC_PORT_DATA);
+  //PINInput(Port, IIC_PORT_DATA);
   if (IicRaiseClock(Port, (delay+1)/2) < 0) return -1;
   //if (PINRead(Port, IIC_PORT_DATA) != 1)
   if (PINRead(Port, IIC_PORT_BUFFER_RD) != 1)
@@ -491,7 +491,7 @@ static int IicStart(UBYTE Port, ULONG delay)
     return -1;
   }
   PINLow(Port, IIC_PORT_DATA);
-  PINOutput(Port, IIC_PORT_DATA);
+  //PINOutput(Port, IIC_PORT_DATA);
   udelay(delay - (delay+1)/2);
   IicLowerClock(Port, 1);
   PINHigh(Port, IIC_PORT_DATA);
@@ -501,7 +501,7 @@ static int IicStart(UBYTE Port, ULONG delay)
 static int IicStop(UBYTE Port, ULONG delay)
 {
   PINLow(Port, IIC_PORT_DATA);
-  PINOutput(Port, IIC_PORT_DATA);
+  //PINOutput(Port, IIC_PORT_DATA);
   udelay(delay - 1);
   if (IicRaiseClock(Port, (delay+1)/2) < 0)
   {
@@ -611,9 +611,12 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
   int ret;
   int i;
   unsigned long flags;
-  PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-  PINInput(Port, IIC_PORT_CLOCK);
-  PINInput(Port, IIC_PORT_DATA);
+  // enable active pullups on both clock and data
+  PINHigh(Port, IIC_PORT_DATA);
+  PINOutput(Port, IIC_PORT_DATA);
+  PINHigh(Port, IIC_PORT_BUFFER);
+  PINLow(Port,IIC_PORT_BUFFER_CTRL);
+  //PINInput(Port, IIC_PORT_CLOCK);
   PINInput(Port, IIC_PORT_BUFFER_RD);
   local_irq_save(flags);
   ret = IicStart(Port, delay);
