@@ -359,15 +359,25 @@ extern void fiq_release(void);
 
 static struct file *OpenedBy[INPUTS];
 
+static void IicReleasePins(UBYTE Port)
+{
+  PINInput(Port, IIC_PORT_CLOCK);
+  PINInput(Port, IIC_PORT_DATA);
+  PINInput(Port, IIC_PORT_BUFFER_RD);
+  PINHigh(Port, IIC_PORT_BUFFER_CTRL);
+  PINHigh(Port, IIC_PORT_BUFFER);
+  PINHigh(Port, IIC_PORT_CLOCK);
+  PINHigh(Port, IIC_PORT_DATA);
+  PINOutput(Port, IIC_PORT_BUFFER);
+  PINOutput(Port, IIC_PORT_BUFFER_CTRL);
+
+}
 static void IicPortDisable(UBYTE Port)
 {
 
   IicCtrl.port_enabled &= ~(1 << Port);
 
-  if (Port != DEBUG_UART)
-  {
-    PINHigh(Port, IIC_PORT_BUFFER_CTRL);
-  }
+  PINHigh(Port, IIC_PORT_BUFFER_CTRL);
   PINInput(Port, IIC_PORT_DATA);
   PINInput(Port, IIC_PORT_CLOCK);
   PINInput(Port, IIC_PORT_BUFFER_RD);
@@ -378,20 +388,60 @@ static void IicPortEnable(UBYTE Port)
 {
   SetGpio(IicPortPin[Port][IIC_PORT_BUFFER].Pin);
 
-  PINHigh(Port, IIC_PORT_BUFFER_CTRL);
-  PINHigh(Port, IIC_PORT_BUFFER);
-  PINHigh(Port, IIC_PORT_CLOCK);
-  PINHigh(Port, IIC_PORT_DATA);
-  PINOutput(Port, IIC_PORT_BUFFER_CTRL);
-  PINOutput(Port, IIC_PORT_BUFFER);
-  PINInput(Port, IIC_PORT_CLOCK);
-  PINInput(Port, IIC_PORT_DATA);
-  PINInput(Port, IIC_PORT_BUFFER_RD);
+  IicReleasePins(Port);
 
   IicCtrl.data_package[Port].clock_state = 1;
   IicCtrl.port_enabled |= (1 << Port);
 
 }
+
+/*
+ * The following set of functions provide a high speed (100KHz) i2c implementation
+ * for the EV3. The basic mechanism is simple bit banging of the I/O however there
+ * are a number of special considerations:
+ * 1. When standard LEGO pull up resistors are used (70K) then the rise time for
+ *    the clock and data lines can be very slow leading to spurious i2c stop/start
+ *    events.
+ * 2. Many devices when operating at this speed use clock stretching operations (the
+ *    slave holds the clock line low until it is ready), so we need to ensure that
+ *    this works.
+ * 3. The protection resistors in the EV3 (4.7K) when combined with a standard i2c
+ *    pull up resistor (10K) in effect forms a potential divider when the EV3 drives
+ *    a pin low. This means that many devices will not detect the resultant voltage
+ *    as a logic 0 value.
+ * 4. Because we are running on Linux the output pulse stream timing may get disrupted
+ *    when interrupt routines run. Some devices do not seem to like this and can
+ *    produce odd results.
+ *
+ * To work around these problems this code uses the following techniques:
+ * 1. To provide faster rise times the EV3 always drives the bus (rather
+ *    then using open collector outputs). The output from the EV3 is always via
+ *    a resistor and for this reason the technique is referred to as an active pull up.
+ *    In effect the EV3 is applying an additional pull up voltage to the bus when it
+ *    drives it high. The data line is driven high both when the EV3 is sending a logic
+ *    level 1 output and at any time that the EV3 expects the slave to drive the bus.
+ * 2. To ensure detection of pulse stretching operations even when using an active pull
+ *    up the buffers that form part of the EV3 I/O system are used. These logic level
+ *    buffers are intended for use for UART operations but have been re-used here to allow
+ *    the i2c lines to be both driven and the actual logic level monitored at the same
+ *    time. In the case of the clock line the UART output buffer is used to drive the
+ *    line while the "normal" EV3 digital I/O line monitors the state looking for the
+ *    line being held low. For the data line the EV3 digital line is used to drive the
+ *    i2c output values while the UART buffer is used to read the input and to check
+ *    for the slave holding the data lines low.
+ * 3. The steps outlined above help when driving standard pull up resistors. In particular
+ *    using the UART buffer (which has a lower value protection resistor) to drive the clock
+ *    line means that there are no issues with the clock output. However some
+ *    devices still fail to detect a logic 0 output on the data line. To ensure that
+ *    such devices work correctly an external pull down resistor (value 3.3K) is used on
+ *    the data line to shift the output to a lower level. This also lowers the logic 1
+ *    level seen by the slave but most devices still seem to operate correctly.
+ * 4. This code disables interrupts while reading and writing byte values (9 bits in
+ *    total) to ensure that the timing during the operation remains consistent.
+ *    Interrupts are enabled between byte operations with the i2c clock held low. This
+ *    means that interrupts are disabled for approximately 45uS at a time, but this
+ *    does not seem to have caused problems.
+ */
 
 static inline int IicRaiseClock(UBYTE Port, ULONG delay)
 {
@@ -399,14 +449,9 @@ static inline int IicRaiseClock(UBYTE Port, ULONG delay)
 
   // apply active pullup on clock line
   PINHigh(Port,IIC_PORT_BUFFER);
-  //PINLow(Port,IIC_PORT_BUFFER_CTRL);
-
   udelay(1);
 
-  // remove pullup and check for clock stretch
-  //PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-  //udelay(1);
-
+  // check for clock stretch
   while(PINRead(Port, IIC_PORT_CLOCK) == 0)
   {
     if (timeout++ > 200)
@@ -414,23 +459,15 @@ static inline int IicRaiseClock(UBYTE Port, ULONG delay)
       printk("Bus busy\n");
       return -1;
     }
-
-    //PINLow(Port,IIC_PORT_BUFFER_CTRL);
     udelay(1);
-    //PINHigh(Port,IIC_PORT_BUFFER_CTRL);
-    //udelay(1);
   }
-  //udelay(delay - (timeout > 0 ? 0 : 2));
   udelay(delay - (timeout > 0 ? 0 : 1));
-  //if (timeout > 0)
-    //printk("ps %d\n", timeout);
   return 0;
 }
 
 static int IicLowerClock(UBYTE Port, ULONG delay)
 {
   PINLow(Port,IIC_PORT_BUFFER);
-  //PINLow(Port,IIC_PORT_BUFFER_CTRL);
   udelay(delay);
   return 0;
 }
@@ -438,60 +475,32 @@ static int IicLowerClock(UBYTE Port, ULONG delay)
 
 static int IicTransferBit(UBYTE Port, ULONG delay, int data)
 {
-  int ret1, ret2;
+  int ret;
   if (data)
     // Apply active pullup to data line
     PINHigh(Port, IIC_PORT_DATA)
   else
     PINLow(Port, IIC_PORT_DATA);
-  //PINOutput(Port, IIC_PORT_DATA);
-
-  //udelay(2*delay - 1);
   udelay(delay - 1);
-  //if (data)
-    //PINInput(Port, IIC_PORT_DATA);
-  //udelay(1);
-  //ret1 = PINRead(Port, IIC_PORT_DATA);
-  //if (data)
-    //PINOutput(Port, IIC_PORT_DATA);
   if (IicRaiseClock(Port, 2) < 0) return -1;
-/*
-  if (data)
-    PINInput(Port, IIC_PORT_DATA);
-  udelay(1);
-  ret1 = PINRead(Port, IIC_PORT_DATA);
-  if (data)
-    PINOutput(Port, IIC_PORT_DATA);
-  udelay(1);
-  //if (IicRaiseClock(Port, delay) < 0) return -1;
-  // turn off active pullup
-   */
-  //if (data)
-    //PINInput(Port, IIC_PORT_DATA);
-  udelay(3);
-  //ret1 =  PINRead(Port, IIC_PORT_DATA);
-  ret1 = ret2 = PINRead(Port, IIC_PORT_BUFFER_RD);
-  if (ret1 != ret2) printk("ret 1 %x ret2 %x\n", ret1, ret2);
-  //if (ret1 != ret2) return -1;
+
+  udelay(delay-2);
+  ret= PINRead(Port, IIC_PORT_BUFFER_RD);
   IicLowerClock(Port, 1);
   // Apply active pullup to data line
-  PINHigh(Port, IIC_PORT_DATA)
-  //PINOutput(Port, IIC_PORT_DATA);
-  return ret2;
+  //PINHigh(Port, IIC_PORT_DATA)
+  return ret;
 }
 
 static int IicStart(UBYTE Port, ULONG delay)
 {
-  //PINInput(Port, IIC_PORT_DATA);
   if (IicRaiseClock(Port, (delay+1)/2) < 0) return -1;
-  //if (PINRead(Port, IIC_PORT_DATA) != 1)
   if (PINRead(Port, IIC_PORT_BUFFER_RD) != 1)
   {
     printk("Start failed\n");
     return -1;
   }
   PINLow(Port, IIC_PORT_DATA);
-  //PINOutput(Port, IIC_PORT_DATA);
   udelay(delay - (delay+1)/2);
   IicLowerClock(Port, 1);
   PINHigh(Port, IIC_PORT_DATA);
@@ -501,20 +510,18 @@ static int IicStart(UBYTE Port, ULONG delay)
 static int IicStop(UBYTE Port, ULONG delay)
 {
   PINLow(Port, IIC_PORT_DATA);
-  //PINOutput(Port, IIC_PORT_DATA);
   udelay(delay - 1);
   if (IicRaiseClock(Port, (delay+1)/2) < 0)
   {
     // make sure data line is released
-    PINInput(Port, IIC_PORT_DATA);
+    IicReleasePins(Port);
     return -1;
   }
   // active pullup
   PINHigh(Port, IIC_PORT_DATA);
   udelay(delay - (delay+1)/2 - 1);
-  PINInput(Port, IIC_PORT_DATA);
+  IicReleasePins(Port);
   udelay(1);
-  //if (PINRead(Port, IIC_PORT_DATA) != 1)
   if (PINRead(Port, IIC_PORT_BUFFER_RD) != 1)
   {
     printk("Stop failed");
@@ -532,10 +539,6 @@ static void IicReset(UBYTE Port, ULONG delay)
 
 static int IicWriteBit(UBYTE Port, ULONG delay, int bit)
 {
-  //if (IicClockHigh(Port, delay, bit) != bit) return -1;
-  //if (IicClockLow(Port, delay) < 0) return -1;
-  //return 0;
-  //if (IicTransferBit(Port, delay, bit) != bit) return -1;
   int ret = IicTransferBit(Port, delay, bit);
   if (ret < 0)
   {
@@ -552,10 +555,6 @@ static int IicWriteBit(UBYTE Port, ULONG delay, int bit)
 
 static int IicReadBit(UBYTE Port, ULONG delay)
 {
-  //int ret = IicClockHigh(Port, delay, 1);
-  //if (ret < 0) return ret;
-  //if (IicClockLow(Port, delay) < 0) return -1;
-  //return ret;
   return IicTransferBit(Port, delay, 1);
 
 }
@@ -616,8 +615,8 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
   PINOutput(Port, IIC_PORT_DATA);
   PINHigh(Port, IIC_PORT_BUFFER);
   PINLow(Port,IIC_PORT_BUFFER_CTRL);
-  //PINInput(Port, IIC_PORT_CLOCK);
   PINInput(Port, IIC_PORT_BUFFER_RD);
+  PINInput(Port, IIC_PORT_CLOCK);
   local_irq_save(flags);
   ret = IicStart(Port, delay);
   // do we have data to write ?
@@ -630,14 +629,17 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
     // send data
     for(i = 0; ret >= 0 && i < outLen; i++)
     {
+      local_irq_restore(flags);
+      local_irq_save(flags);
       ret = IicWriteByte(Port, delay, out[i]);
       if (ret < 0)
         printk("e byte %d\n", i);
     }
     if (ret >= 0 && inLen > 0)
     {
+      PINHigh(Port, IIC_PORT_DATA);
       local_irq_restore(flags);
-      udelay((delay+1)/2);
+      udelay(delay-1);
       local_irq_save(flags);
       ret = IicStart(Port, delay);
     }
@@ -652,6 +654,8 @@ static int IicTransaction(UBYTE Port, ULONG delay, DATA8 addr, DATA8 *out, int o
     inLen--;
     for(i = 0; ret >= 0 && i <= inLen; i++)
     {
+      local_irq_restore(flags);
+      local_irq_save(flags);
       ret = IicReadByte(Port, delay, i == inLen);
       in[i] = ret;
     }
